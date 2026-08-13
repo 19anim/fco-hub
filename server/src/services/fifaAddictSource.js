@@ -2286,7 +2286,7 @@ export async function getFifaAddictStatus() {
     unmatched,
     recentWarnings,
   ] = await Promise.all([
-    SyncRun.findOne({ source: 'fifaaddict-vn' }).sort({ createdAt: -1 }).lean(),
+    SyncRun.findOne({ source: { $in: ['fifaaddict-vn', 'nexon-meta'] } }).sort({ createdAt: -1 }).lean(),
     PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn' }),
     PlayerAlias.countDocuments({ source: 'fifaaddict-vn', status: 'matched' }),
     PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn', rawDescription: { $in: ['', null] } }),

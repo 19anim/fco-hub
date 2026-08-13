@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import SyncRun from '../models/SyncRun.js';
 import { buildLocalCardThemeEntries, mergeCardThemeRegistry } from '../../../client/src/fco/cardThemeRegistryTools.js';
 
 const FIFAADDICT_SQUADMAKER_URL = 'https://fifaaddict.com/vn/fco-squadmaker/';
@@ -268,21 +269,62 @@ export async function collectAndRegisterFifaAddictCardBackgrounds({ headless = t
   }
   cardBackgroundCollectionRunning = true;
 
+  const run = await SyncRun.create({
+    source: 'fifaaddict-vn',
+    status: 'running',
+    message: 'Scrape card themes: đang chuẩn bị quét squadmaker…',
+  });
+
+  let lastProgressAt = 0;
+  const progressHandler = (info) => {
+    onProgress?.(info);
+    if (!info?.total) return;
+    // Throttle DB writes to ~1/sec while still capturing start/end of each season.
+    const nowMs = info.index; // monotonically increasing season index
+    if (nowMs === info.total || nowMs - lastProgressAt >= 1) {
+      lastProgressAt = nowMs;
+      SyncRun.findByIdAndUpdate(run._id, {
+        $set: {
+          requested: info.total,
+          processed: info.index,
+          message: `Scrape card themes: ${info.seasonCode} (mùa ${info.index}/${info.total}) – ${info.status}`,
+        },
+      }).catch(() => {});
+    }
+  };
+
   try {
-    const result = await collectFifaAddictCardBackgrounds({ headless, onProgress });
+    const result = await collectFifaAddictCardBackgrounds({ headless, onProgress: progressHandler });
     const built = buildLocalCardThemeEntries(result.records);
 
     const existingRegistry = JSON.parse(await fs.readFile(REGISTRY_PATH, 'utf8').catch(() => '{}'));
     const { registry, added, updated } = mergeCardThemeRegistry(existingRegistry, built.entries);
     await fs.writeFile(REGISTRY_PATH, `${JSON.stringify(registry, null, 2)}\n`);
 
+    const mappedSeasons = Object.keys(built.entries).length;
+    await SyncRun.findByIdAndUpdate(run._id, {
+      $set: {
+        status: 'success',
+        finishedAt: new Date(),
+        requested: result.total,
+        processed: result.total,
+        updated: mappedSeasons,
+        message: `✓ Scrape card themes hoàn tất: map ${mappedSeasons}/${result.total} mùa (mới ${added.length}, cập nhật ${updated.length}).`,
+      },
+    }).catch(() => {});
+
     return {
       totalSeasons: result.total,
-      mappedSeasons: Object.keys(built.entries).length,
+      mappedSeasons,
       unresolved: built.unresolved,
       added,
       updated,
     };
+  } catch (error) {
+    await SyncRun.findByIdAndUpdate(run._id, {
+      $set: { status: 'failed', finishedAt: new Date(), message: `Lỗi Scrape card themes: ${error.message}` },
+    }).catch(() => {});
+    throw error;
   } finally {
     cardBackgroundCollectionRunning = false;
   }

@@ -3,7 +3,7 @@ import PlayerAlias from '../models/PlayerAlias.js';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerUsageAggregate from '../models/PlayerUsageAggregate.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
-import { getNexonMetadata, syncNexonPlayers } from '../services/nexonMetadata.js';
+import { getNexonMetadata, syncNexonPlayers, isNexonSyncRunning } from '../services/nexonMetadata.js';
 import { enrichSinglePlayer, ensureEnrichmentDetail, fetchFifaAddictTeamsByLeague } from '../services/fifaAddictSource.js';
 import { hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
 
@@ -172,12 +172,14 @@ async function getRelatedSeasons({ player, enrichment }) {
       .lean();
 
     // Abbreviated names like "R. Keane" collide across distinct players (e.g. Roy Keane vs
-    // Robbie Keane). When the target has a full name on file, only keep rows that share it.
-    const targetFullName = normalizeMetaText(enrichment?.fullNameVi || '').toLowerCase();
-    const filteredRows = targetFullName
+    // Robbie Keane). Disambiguate by birthDateText rather than fullNameVi — fullNameVi is
+    // scraped inconsistently across sync runs (sometimes the short name, sometimes the legal
+    // full name) so an exact-string match silently drops real siblings of the same player.
+    const targetBirthDate = normalizeMetaText(enrichment?.birthDateText || '').toLowerCase();
+    const filteredRows = targetBirthDate
       ? enrichmentRows.filter((row) => {
-        const rowFullName = normalizeMetaText(row.fullNameVi || '').toLowerCase();
-        return !rowFullName || rowFullName === targetFullName;
+        const rowBirthDate = normalizeMetaText(row.birthDateText || '').toLowerCase();
+        return !rowBirthDate || rowBirthDate === targetBirthDate;
       })
       : enrichmentRows;
 
@@ -392,24 +394,33 @@ export const getPlayerMeta = async (req, res) => {
     ]);
 
     const seasonMetaById = new Map((nexonMeta.seasons || []).map((season) => [String(season.seasonId), season]));
-    const fifaAddictSeasonByValue = new Map(
-      (fifaAddictSeasons || []).map((season) => [String(season.value || '').toUpperCase(), season])
-    );
-    const fifaAddictSeasonByClassId = new Map(
-      (fifaAddictSeasons || [])
-        .map((season) => [getFifaAddictSeasonClassId(season), season])
-        .filter(([classId]) => classId)
+
+    // Enrichment aggregation keyed by the seasonCode that appears on players. This
+    // is the source of per-season player counts and any player-derived labels/imgs.
+    const enrichmentBySeasonCode = new Map(
+      (dbSeasons || []).map((season) => [String(season._id || ''), season])
     );
 
-    const seasons = dbSeasons.map((season) => {
-      const seasonCode = String(season._id || '');
+    // Resolve the enrichment row for a catalog season: players carry either the
+    // season `value` (any case) or its class id (the y-number in className).
+    const takeEnrichmentForCatalog = (fifaAddictSeason, consumed) => {
+      const value = String(fifaAddictSeason.value || '');
+      const classId = getFifaAddictSeasonClassId(fifaAddictSeason);
+      for (const key of [value, value.toUpperCase(), value.toLowerCase(), classId]) {
+        if (key && enrichmentBySeasonCode.has(key)) {
+          consumed.add(key);
+          return { code: key, entry: enrichmentBySeasonCode.get(key) };
+        }
+      }
+      return { code: value, entry: null };
+    };
+
+    const buildSeason = ({ seasonCode, enrichment, fifaAddictSeason, sortOrder }) => {
       const metaSeason = seasonMetaById.get(seasonCode);
-      const fifaAddictSeason = fifaAddictSeasonByValue.get(seasonCode.toUpperCase())
-        || fifaAddictSeasonByClassId.get(seasonCode);
-      const seasonName = isWeakSeasonLabel(season.seasonName) && metaSeason?.seasonName
-        ? metaSeason.seasonName
-        : season.seasonName || fifaAddictSeason?.title || metaSeason?.seasonName || `Season ${seasonCode}`;
-      const seasonImg = season.seasonImg || metaSeason?.seasonImg || '';
+      const seasonName = isWeakSeasonLabel(enrichment?.seasonName) && (fifaAddictSeason?.title || metaSeason?.seasonName)
+        ? (fifaAddictSeason?.title || metaSeason?.seasonName)
+        : enrichment?.seasonName || fifaAddictSeason?.title || metaSeason?.seasonName || `Season ${seasonCode}`;
+      const seasonImg = enrichment?.seasonImg || metaSeason?.seasonImg || '';
       return {
         // seasonId is what the client sends back as ?seasonId= → matched against seasonCode
         seasonId: seasonCode,
@@ -425,11 +436,34 @@ export const getPlayerMeta = async (req, res) => {
           width: fifaAddictSeason.width,
           height: fifaAddictSeason.height,
         } : null,
-        sortOrder: Number.isFinite(fifaAddictSeason?.sortOrder) ? fifaAddictSeason.sortOrder : null,
-        seasonSort: season.seasonSort,
-        count: season.count,
+        sortOrder: Number.isFinite(sortOrder) ? sortOrder : null,
+        seasonSort: enrichment?.seasonSort ?? 0,
+        count: enrichment?.count || 0,
       };
-    }).sort((a, b) => {
+    };
+
+    // Drive the season list from the fifaaddictseasons catalog (the authoritative
+    // list the "Scrape Seasons" button maintains) so every active season shows —
+    // including ones with 0 players yet — ordered by the catalog's sortOrder.
+    const consumedEnrichmentCodes = new Set();
+    const catalogSeasons = (fifaAddictSeasons || []).map((fifaAddictSeason, index) => {
+      const { code, entry } = takeEnrichmentForCatalog(fifaAddictSeason, consumedEnrichmentCodes);
+      const sortOrder = Number.isFinite(fifaAddictSeason.sortOrder) ? fifaAddictSeason.sortOrder : index;
+      return buildSeason({ seasonCode: code, enrichment: entry, fifaAddictSeason, sortOrder });
+    });
+
+    // Safety net: any season present on players but missing from the catalog still
+    // shows (appended after catalog seasons), so no filterable season disappears.
+    const orphanSeasons = (dbSeasons || [])
+      .filter((season) => !consumedEnrichmentCodes.has(String(season._id || '')))
+      .map((season) => buildSeason({
+        seasonCode: String(season._id || ''),
+        enrichment: season,
+        fifaAddictSeason: null,
+        sortOrder: null,
+      }));
+
+    const seasons = [...catalogSeasons, ...orphanSeasons].sort((a, b) => {
       const aOrder = Number.isFinite(a.sortOrder) ? a.sortOrder : Number.POSITIVE_INFINITY;
       const bOrder = Number.isFinite(b.sortOrder) ? b.sortOrder : Number.POSITIVE_INFINITY;
       if (aOrder !== bOrder) return aOrder - bOrder;
@@ -464,12 +498,18 @@ export const getPlayerMeta = async (req, res) => {
 // POST /api/players/sync-nexon - Import player-season metadata from Nexon
 export const syncPlayersFromNexon = async (req, res) => {
   try {
-    const result = await syncNexonPlayers({ limit: req.body?.limit });
+    if (isNexonSyncRunning()) {
+      return res.status(409).json({ success: false, message: 'Nexon sync đang chạy. Theo dõi /api/enrichment/status.' });
+    }
 
-    res.json({
+    const limit = req.body?.limit;
+    syncNexonPlayers({ limit }).catch((error) => {
+      console.error('Sync Nexon metadata error:', error);
+    });
+
+    res.status(202).json({
       success: true,
-      message: 'Nexon player metadata synced',
-      data: result,
+      message: 'Nexon sync đang chạy nền. Theo dõi /api/enrichment/status.',
     });
   } catch (error) {
     res.status(500).json({

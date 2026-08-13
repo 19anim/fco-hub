@@ -311,8 +311,13 @@ export const scrapeSeasons = async (req, res) => {
     if (isScrapeSeasonsRunning()) {
       return res.status(409).json({ success: false, message: 'Season scraper đang chạy.' });
     }
-    const result = await scrapeFifaAddictSeasons({ headless: req.body?.headless !== false });
-    res.json({ success: true, message: `Đã lưu ${result.scraped} season.`, data: result });
+
+    const headless = req.body?.headless !== false;
+    scrapeFifaAddictSeasons({ headless }).catch((error) => {
+      console.error('Scrape seasons error:', error);
+    });
+
+    res.status(202).json({ success: true, message: 'Scrape seasons đang chạy nền. Theo dõi /api/enrichment/status.' });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error scraping seasons', error: error.message });
   }
@@ -326,12 +331,13 @@ export const scrapeCardThemes = async (req, res) => {
     if (isCardBackgroundCollectionRunning()) {
       return res.status(409).json({ success: false, message: 'Card background collector đang chạy.' });
     }
-    const result = await collectAndRegisterFifaAddictCardBackgrounds({ headless: req.body?.headless !== false });
-    res.json({
-      success: true,
-      message: `Đã map ${result.mappedSeasons}/${result.totalSeasons} season. Mới: ${result.added.length}, cập nhật: ${result.updated.length}.`,
-      data: result,
+
+    const headless = req.body?.headless !== false;
+    collectAndRegisterFifaAddictCardBackgrounds({ headless }).catch((error) => {
+      console.error('Scrape card themes error:', error);
     });
+
+    res.status(202).json({ success: true, message: 'Scrape card themes đang chạy nền. Theo dõi /api/enrichment/status.' });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error scraping card themes', error: error.message });
   }

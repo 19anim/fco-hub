@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
+import SyncRun from '../models/SyncRun.js';
 
 const BASE_URL = 'https://vn.fifaaddict.com';
 
@@ -54,6 +55,7 @@ export async function scrapeFifaAddictSeasons({ headless = true } = {}) {
   scrapeSeasonsRunning = true;
 
   let browser = null;
+  let run = null;
   try {
     browser = await chromium.launch({
       headless,
@@ -76,6 +78,14 @@ export async function scrapeFifaAddictSeasons({ headless = true } = {}) {
     if (!seasons.length) {
       throw new Error('Không tìm thấy season nào trên trang (có thể cấu trúc DOM đã đổi).');
     }
+
+    run = await SyncRun.create({
+      source: 'fifaaddict-vn',
+      status: 'running',
+      requested: seasons.length,
+      processed: 0,
+      message: `Scrape seasons: đang lưu ${seasons.length} mùa…`,
+    });
 
     // Lấy URL ảnh sprite từ CSS của trang
     const spriteUrl = await page.evaluate(() => {
@@ -118,6 +128,15 @@ export async function scrapeFifaAddictSeasons({ headless = true } = {}) {
         },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
+
+      if (run && seenValues.size % 20 === 0) {
+        await SyncRun.findByIdAndUpdate(run._id, {
+          $set: {
+            processed: seenValues.size,
+            message: `Scrape seasons: đã lưu ${seenValues.size}/${seasons.length} mùa…`,
+          },
+        }).catch(() => {});
+      }
     }
 
     const deactivateResult = await FifaAddictSeason.updateMany(
@@ -125,12 +144,31 @@ export async function scrapeFifaAddictSeasons({ headless = true } = {}) {
       { $set: { isActive: false } }
     );
 
+    if (run) {
+      await SyncRun.findByIdAndUpdate(run._id, {
+        $set: {
+          status: 'success',
+          finishedAt: new Date(),
+          processed: seenValues.size,
+          updated: seenValues.size,
+          message: `✓ Scrape seasons hoàn tất: ${seenValues.size} mùa (${deactivateResult.modifiedCount} vô hiệu hoá).`,
+        },
+      }).catch(() => {});
+    }
+
     return {
       scraped: seenValues.size,
       deactivated: deactivateResult.modifiedCount,
       spriteUrl,
       seasons,
     };
+  } catch (error) {
+    if (run) {
+      await SyncRun.findByIdAndUpdate(run._id, {
+        $set: { status: 'failed', finishedAt: new Date(), message: `Lỗi Scrape seasons: ${error.message}` },
+      }).catch(() => {});
+    }
+    throw error;
   } finally {
     if (browser) await browser.close();
     scrapeSeasonsRunning = false;

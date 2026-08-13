@@ -1,8 +1,15 @@
 import axios from 'axios';
 import Player from '../models/Player.js';
+import SyncRun from '../models/SyncRun.js';
 
 const NEXON_STATIC_BASE = 'https://open.api.nexon.com/static/fconline/meta';
 const DEFAULT_IMPORT_LIMIT = 5000;
+
+let nexonSyncRunning = false;
+
+export function isNexonSyncRunning() {
+  return nexonSyncRunning;
+}
 
 function slugify(value) {
   return value
@@ -35,6 +42,13 @@ async function fetchJson(path) {
 }
 
 export async function syncNexonPlayers({ limit = DEFAULT_IMPORT_LIMIT } = {}) {
+  if (nexonSyncRunning) {
+    throw new Error('Nexon sync đang chạy.');
+  }
+  nexonSyncRunning = true;
+
+  let run = null;
+  try {
   const [spids, seasons] = await Promise.all([
     fetchJson('spid.json'),
     fetchJson('seasonid.json'),
@@ -43,6 +57,14 @@ export async function syncNexonPlayers({ limit = DEFAULT_IMPORT_LIMIT } = {}) {
   const seasonById = new Map(seasons.map((season) => [Number(season.seasonId), season]));
   const rows = spids.slice(0, Number(limit) || DEFAULT_IMPORT_LIMIT);
   const now = new Date();
+
+  run = await SyncRun.create({
+    source: 'nexon-meta',
+    status: 'running',
+    requested: rows.length,
+    processed: 0,
+    message: `Sync Nexon metadata: đang ghi ${rows.length} cầu thủ…`,
+  });
 
   const operations = rows.map((player) => {
     const spid = Number(player.id);
@@ -86,12 +108,32 @@ export async function syncNexonPlayers({ limit = DEFAULT_IMPORT_LIMIT } = {}) {
     await Player.bulkWrite(operations, { ordered: false });
   }
 
+  await SyncRun.findByIdAndUpdate(run._id, {
+    $set: {
+      status: 'success',
+      finishedAt: new Date(),
+      processed: rows.length,
+      updated: rows.length,
+      message: `✓ Sync Nexon metadata hoàn tất: ${rows.length}/${spids.length} cầu thủ.`,
+    },
+  }).catch(() => {});
+
   return {
     requested: rows.length,
     totalAvailable: spids.length,
     seasons: seasons.length,
     syncedAt: now,
   };
+  } catch (error) {
+    if (run) {
+      await SyncRun.findByIdAndUpdate(run._id, {
+        $set: { status: 'failed', finishedAt: new Date(), message: `Lỗi Sync Nexon metadata: ${error.message}` },
+      }).catch(() => {});
+    }
+    throw error;
+  } finally {
+    nexonSyncRunning = false;
+  }
 }
 
 export async function getNexonMetadata() {
