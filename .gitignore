@@ -36,6 +36,7 @@ playwright-scraper.log
 .cache/
 coverage/
 server/reports/assets/
+server/reports/sync/
 
 # OS/editor
 .DS_Store

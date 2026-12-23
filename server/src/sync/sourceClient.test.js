@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSourceClient } from './sourceClient.js';
+
+const list = (rows = []) => new Response(JSON.stringify({ db: rows }));
+const status = (code, headers) => new Response('no', { status: code, headers });
+
+// Fake clock and fake source. `reply(url, callNumber)` answers everything except the token request.
+function setup(reply, options = {}) {
+  let time = 1_000_000;
+  let tokens = 0;
+  const calls = [];
+  const client = createSourceClient({
+    now: () => time,
+    sleep: async (ms) => { time += ms; },
+    fetch: async (input, init) => {
+      const url = new URL(input);
+      const call = { url, headers: init.headers, at: time };
+      if (url.searchParams.get('rq') === 'araiwa') {
+        tokens += 1;
+        const headers = new Headers();
+        headers.append('set-cookie', `sid=${tokens}; path=/`);
+        headers.append('set-cookie', 'lang=vn; path=/');
+        return new Response(` token-${tokens} `, { headers });
+      }
+      calls.push(call);
+      return reply(url, calls.length, call);
+    },
+    ...options,
+  });
+  return { client, calls, tokenCount: () => tokens, advance: (ms) => { time += ms; } };
+}
+
+test('listCards sends the filters, the token and its cookies', async () => {
+  const { client, calls } = setup(() => list([{ uid: 'a' }]));
+  const rows = await client.listCards({ season: '26pl', ovr: [60, 70], height: [176, 180], pos: 'st' });
+
+  assert.deepEqual(rows, [{ uid: 'a' }]);
+  const { url, headers } = calls[0];
+  assert.equal(url.pathname, '/api2');
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    q: 'fo4db', sv: 'vn', locale: 'vn', class: '26pl', spos: 'ovr_60-70', height: '176-180', pos: 'st',
+  });
+  assert.equal(headers['X-ARAIWA'], 'token-1');
+  assert.equal(headers.Cookie, 'sid=1; lang=vn');
+});
+
+test('listCards leaves out filters that were not asked for', async () => {
+  const { client, calls } = setup(() => list());
+  await client.listCards({ season: '24', ovr: [1, 200] });
+  assert.equal(calls[0].url.searchParams.has('pos'), false);
+  assert.equal(calls[0].url.searchParams.has('height'), false);
+});
+
+test('the token is shared by parallel requests and renewed when it gets old', async () => {
+  const { client, tokenCount, advance } = setup(() => list());
+  await Promise.all([1, 2, 3].map(() => client.listCards({ season: '24', ovr: [1, 2] })));
+  assert.equal(tokenCount(), 1);
+  advance(5 * 60 * 1000);
+  await client.listCards({ season: '24', ovr: [1, 2] });
+  assert.equal(tokenCount(), 2);
+});
+
+test('a 403 renews the token and repeats the request', async () => {
+  const { client, calls, tokenCount } = setup((_, call) => (call === 1 ? status(403) : list([{ uid: 'a' }])));
+  assert.equal((await client.listCards({ season: '24', ovr: [1, 2] })).length, 1);
+  assert.equal(tokenCount(), 2);
+  assert.equal(calls[1].headers['X-ARAIWA'], 'token-2');
+});
+
+test('requests start at most ratePerSecond times a second', async () => {
+  const { client, calls } = setup(() => list(), { ratePerSecond: 4 });
+  for (let index = 0; index < 5; index += 1) await client.listCards({ season: '24', ovr: [1, 2] });
+  const gaps = calls.slice(1).map((call, index) => call.at - calls[index].at);
+  assert.ok(gaps.every((gap) => gap >= 250), String(gaps));
+});
+
+test('no more than maxConcurrency requests are open at once', async () => {
+  let open = 0;
+  let most = 0;
+  const { client } = setup(async () => {
+    open += 1;
+    most = Math.max(most, open);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    open -= 1;
+    return list();
+  }, { maxConcurrency: 3 });
+  await Promise.all(Array.from({ length: 9 }, () => client.listCards({ season: '24', ovr: [1, 2] })));
+  assert.equal(most, 3);
+});
+
+test('a 429 waits as long as Retry-After asks and then slows down', async () => {
+  const { client, calls } = setup((_, call) => (call === 1 ? status(429, { 'retry-after': '30' }) : list()));
+  await client.listCards({ season: '24', ovr: [1, 2] });
+  await client.listCards({ season: '24', ovr: [1, 2] });
+  assert.ok(calls[1].at - calls[0].at >= 30_000);
+  assert.ok(calls[2].at - calls[1].at >= 1000);
+  assert.equal(client.stats().throttled, true);
+});
+
+test('normal speed returns after enough good answers', async () => {
+  const { client } = setup((_, call) => (call === 1 ? status(429) : list()));
+  for (let index = 0; index < 101; index += 1) await client.listCards({ season: '24', ovr: [1, 2] });
+  assert.equal(client.stats().throttled, false);
+});
+
+test('server errors, network errors and broken JSON are retried', async () => {
+  const { client } = setup((_, call) => {
+    if (call === 1) return status(502);
+    if (call === 2) throw new TypeError('fetch failed');
+    if (call === 3) return new Response('<html>');
+    return list([{ uid: 'a' }]);
+  });
+  assert.equal((await client.listCards({ season: '24', ovr: [1, 2] })).length, 1);
+  assert.equal(client.stats().retries, 3);
+});
+
+test('a missing page is not retried', async () => {
+  const { client, calls } = setup(() => status(404));
+  await assert.rejects(client.fetchText('/gone'), /404/);
+  assert.equal(calls.length, 1);
+});
+
+test('the client gives up on one request after maxAttempts', async () => {
+  const { client, calls } = setup(() => status(500), { maxAttempts: 3 });
+  await assert.rejects(client.fetchText('/x'), /500/);
+  assert.equal(calls.length, 3);
+});
+
+test('too many failures in a row stop the whole run without further requests', async () => {
+  const { client, calls } = setup(() => status(500), { maxAttempts: 3, maxConsecutiveErrors: 5 });
+  await assert.rejects(client.fetchText('/x'));
+  await assert.rejects(client.fetchText('/y'), { name: 'SourceUnavailableError' });
+  assert.equal(calls.length, 5);
+  await assert.rejects(client.fetchText('/z'), { name: 'SourceUnavailableError' });
+  assert.equal(calls.length, 5);
+});
+
+test('fetchText needs no token and fetchImage returns bytes', async () => {
+  const { client, tokenCount } = setup((url) => (url.pathname === '/a.png' ? new Response(new Uint8Array([1, 2])) : new Response('body{}')));
+  assert.equal(await client.fetchText('/a.css'), 'body{}');
+  assert.deepEqual([...await client.fetchImage('https://cdn.test/a.png')], [1, 2]);
+  assert.equal(tokenCount(), 0);
+});
+
+test('an empty token is an error, not a request without protection', async () => {
+  const client = createSourceClient({ now: () => 0, sleep: async () => {}, maxAttempts: 2, fetch: async () => new Response('') });
+  await assert.rejects(client.listCards({ season: '24', ovr: [1, 2] }), /token/i);
+});
