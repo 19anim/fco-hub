@@ -1,0 +1,92 @@
+# FCO Hub ("FCO Đá Phím")
+
+Trang công cụ và dữ liệu cho game FC Online (server VN). Giao diện công khai bằng tiếng Việt, trang admin bằng tiếng Anh.
+
+- `client/`: React 19, Vite, React Query, Zustand, Tailwind 4. Deploy trên Netlify (`netlify.toml`).
+- `server/`: Express 4, Mongoose (MongoDB), ES modules. Deploy trên Render (`render.yaml`).
+- Netlify chuyển tiếp `/api/*` sang Render. Khi dev, client gọi `http://localhost:5000` (đổi bằng `VITE_API_URL`).
+
+## Lệnh
+
+Không có `package.json` ở gốc repo; chạy trong từng thư mục.
+
+| Việc | `client/` | `server/` |
+|---|---|---|
+| Dev | `npm run dev` (cổng 5173) | `npm run dev` (cổng 5000) |
+| Test | `npm test` | `npm test`, và `node --test test/*.test.js` (thư mục `server/test/` không nằm trong `npm test`) |
+| Khác | `npm run lint`, `npm run build` | `npm run test:assets` |
+
+## Trang công khai
+
+`client/src/App.jsx` chỉ định tuyến `/admin/*`. Mọi đường dẫn khác vào `client/src/fco/FcoApp.jsx`, nơi **tự định tuyến** bằng `parsePath`/`routeUrl` và `history.pushState`, không dùng `<Route>`. Thêm trang mới thì sửa `NAV_ITEMS`, `VIEW_PATHS`, `parsePath` và phần render trong file này. Hash cũ (`#/db`...) và `/doi-hinh` được chuyển sang đường dẫn mới.
+
+Các view nằm trong `client/src/fco/views/`:
+
+| Đường dẫn | View | Chức năng |
+|---|---|---|
+| `/players` (mặc định) | `DatabaseView` | Tìm và lọc cầu thủ: vị trí, mùa thẻ, OVR, lương, giá, giải/CLB/quốc gia, chân, kỹ năng, workrate, thể hình, danh tiếng, chỉ số, trait. Có sắp xếp, phân trang; bộ lọc lưu trên URL |
+| `/players/:id` | `DetailView` | Chỉ số chi tiết theo vị trí, cấp thẻ, level, bonus team color, tab tính OVR huấn luyện, các mùa thẻ khác của cùng cầu thủ |
+| `/events` | `EventsView` | Sự kiện và tin tức còn hạn, chia nhóm sắp hết hạn / đang diễn ra / chưa rõ hạn, mở hàng loạt |
+| `/videos` | `VideosView` | Video YouTube và gợi ý mua sắm; nội dung lấy từ mục Monetization trong admin |
+| `/upgrade` | `UpgradeView` | Giả lập nâng cấp thẻ +1 đến +13, tối đa 5 phôi, 5 vạch, có chế độ an toàn. Tỷ lệ ở `upgradeConfig.js` |
+| `/squad-maker` | `SquadView` | Xếp đội hình: sơ đồ, kéo thả, chỉ dẫn cầu thủ, trần lương, OVR trung bình từng tuyến, team color trực tiếp. Lưu ở trình duyệt |
+| `/squad-sharing` | `SquadSharingListView` | Danh sách đội hình chia sẻ (100 bản mới nhất) |
+| `/squad-sharing/:id` | `SquadSharingView` | Xem đội hình theo tình huống tỷ số: hòa (mặc định), đang dẫn, đang thua |
+| `/squad-sharing/new`, `/:id/edit` | `SquadSharingCreateView` | Tạo/sửa; **chỉ tài khoản admin có quyền `squadSharing.*`** |
+| `/compare` | `CompareView` | So sánh tối đa 4 cầu thủ |
+| `/watchlist` | `WatchlistView` | Cầu thủ đã đánh dấu theo dõi |
+
+Khách không có tài khoản: danh sách theo dõi, so sánh và đội hình nháp đều nằm trong `localStorage`.
+
+## Trang admin (`/admin`)
+
+Đăng nhập bằng session cookie. Vai trò `owner` có toàn quyền; `manager` theo danh sách permission. Trang ở `client/src/pages/admin/`.
+
+| Trang | Chức năng |
+|---|---|
+| Overview | Lối tắt; các ô số liệu hiện chỉ là khung, chưa có dữ liệu |
+| Monetization | Tạo, sửa, đăng, gỡ, lưu trữ, nhân bản: video YouTube, link affiliate, banner tài trợ, ô quảng cáo, CTA |
+| Placements | Bật/tắt và chỉnh vị trí hiển thị |
+| Analytics | Lượt hiển thị và lượt bấm |
+| Data Ops | Chạy pipeline dữ liệu cầu thủ (xem dưới) |
+| Assets | Ảnh dùng chung trên Cloudinary: tải lên, thay phiên bản, quay lại bản cũ, lưu trữ, xoá |
+| Users | Tạo manager, phân quyền, khoá, đặt lại mật khẩu |
+| Audit Log | Nhật ký thao tác admin |
+| Settings | Thông tin tài khoản, đổi mật khẩu |
+
+## Backend
+
+Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controllers/` → `services/` → `models/`.
+
+- **Cầu thủ** (`/api/players`): cả danh sách lẫn chi tiết đều đọc `PlayerEnrichment` (nguồn FIFAAddict); trang chi tiết tự tải bù phần còn thiếu. `Player` là metadata từ Nexon.
+- **Pipeline dữ liệu** (`/api/enrichment/fifaaddict/*`, chạy tay ở Data Ops theo thứ tự): Scrape Seasons → Scrape Card Themes → Discover by Season → Bulk Detail → Backfill Club Career → Backfill UIC. Các endpoint `discover`, `discover-v2`, `discover-pids`, `discover-hybrid`, `sync*`, `resync` là luồng cũ, không có trên giao diện. Code chính: `services/fifaAddictSource.js`.
+- **Sự kiện** (`/api/events`): cron quét mỗi 30 phút (`fcoCrawler.js`, `eventScanSync.js`); sự kiện vắng mặt 2 lần quét liên tiếp sẽ bị ẩn.
+- **Cron Nexon**: 4 giờ sáng mỗi ngày, tắt khi `ENABLE_BACKGROUND_SYNC=false` (Render đang tắt).
+- **Team color** (`/api/team-colors/evaluate`): gọi FIFAAddict rồi lưu kết quả vào `TeamColorCatalog` và `TeamColorObservation`.
+- **Monetization công khai** (`/api/monetization`): feed theo placement, ghi hiển thị/click. Placement mặc định ở `services/seedPlacements.js`, ghi đè lại `label`, `supportedTypes`, `defaultLimit` mỗi lần server khởi động.
+- **Assets** (`/api/assets/public-map`): client đọc qua `AssetProvider`/`useAssets`. Danh mục hợp lệ ở `services/assetService.js`. Server cần biến môi trường Cloudinary mới khởi động được.
+- **Meta usage** (`/api/usage`): thống kê từ trận đấu Nexon, cần `NEXON_API_KEY`. Hiện không có trang nào dùng.
+- **Xem trước link**: `client/netlify/edge-functions/player-preview.js` chèn thẻ meta cho bot mạng xã hội ở `/players/:id`.
+
+## Quy ước
+
+- Gọi API trong app công khai qua `fco/api.js`, `fco/queries.js` và khoá trong `fco/queryKeys.js`.
+- Ô tìm kiếm gọi backend dùng `utils/backendSearch.js` (tối thiểu 2 ký tự) và `useDebouncedValue`.
+- Mỗi view gọi `useDocumentMeta` để đặt tiêu đề và thẻ SEO.
+- Vị trí lệch bên (LCB, RCM, LS...) quy về vị trí gốc bằng `resolvePositionCode` trong `fco/constants.js`.
+- Route ghi dữ liệu phải có `adminAuth` và `requirePermission(...)`; `server/src/routes/writeRouteAuth.test.js` kiểm tra các route ghi của cầu thủ và sự kiện.
+- Thêm vị trí quảng cáo: sửa `seedPlacements.js`, `livePlacements.js` và `adPlacementShapes.js`.
+- CSS trang công khai ở `client/src/fco/styles/`; admin dùng Tailwind.
+- Tài liệu thiết kế các tính năng đã làm: `docs/superpowers/specs/` và `plans/`.
+
+## Cẩn thận
+
+- **Xoá dữ liệu:** `server/scripts/wipe-players.js` xoá toàn bộ dữ liệu cầu thủ ngay khi chạy, không hỏi lại. `POST /api/players/cleanup` luôn xoá hết `Player` và `PlayerAlias`; `mode: "all"` xoá cả `PlayerEnrichment`.
+- **Code cũ, không được route tới:** các file `.jsx` nằm trực tiếp trong `client/src/pages/` (không tính `pages/admin/`), cùng `Sidebar`, `TopNav`, `Header`, `TaxCalculator`, `PlayerTable`, `QuickActionCard`, `EventCard`, `YouTubeEmbed`, `AdSlot` trong `client/src/components/`. Đừng sửa nhầm vào đây.
+
+## Vấn đề đã biết (ghi nhận 2026-12-24; sửa xong thì xoá dòng tương ứng)
+
+- `WatchlistView` truyền `ids` nhưng `fetchPlayers` và backend đều bỏ qua, nên cầu thủ ngoài 100 kết quả đầu không hiện trong danh sách theo dõi.
+- Label và Default Limit sửa ở trang Placements bị `seedPlacements.js` ghi đè khi server khởi động lại (trạng thái bật/tắt thì giữ nguyên).
+- Các quyền `assets.*` thiếu trong `EditPermissionsModal.jsx`, nên không cấp được cho manager từ màn hình này.
+- Test đang hỏng sẵn: 1 ở client (`AssetsPage.test.jsx`, thiếu `AssetProvider`), 2 ở server (test escape regex khi tìm cầu thủ còn kỳ vọng truy vấn theo `displayName*`, trong khi code đã chuyển sang `searchKey`). `npm run lint` báo 37 lỗi.

@@ -24,8 +24,8 @@ router.post('/sync-nexon', ...dataOps, syncPlayersFromNexon);
 router.get('/slug/:slug', getPlayerBySlug);
 router.get('/:id/detail', getPlayerDetail);
 router.get('/:id([0-9a-fA-F]{24})', getPlayerById);
-router.post('/',          createPlayer);
-router.put('/:id',        updatePlayer);
+router.post('/',          ...dataOps, createPlayer);
+router.put('/:id',        ...dataOps, updatePlayer);
 router.post('/cleanup',   ...dataOps, cleanupData);
 
 export default router;
