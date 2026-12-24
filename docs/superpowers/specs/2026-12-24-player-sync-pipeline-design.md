@@ -105,7 +105,7 @@ Các điểm của nguồn cần nhớ:
 - Mỗi token chỉ xem được 2 thẻ, sau đó trả 401; danh sách thì không giới hạn. Trang của họ cũng xin token mới khi gặp 401. Vì vậy mỗi thẻ tốn 1,5 yêu cầu.
 - Token được tính từ tham số `t`: hai yêu cầu trùng `t` nhận cùng một token, nên `t` phải luôn khác nhau.
 - `attr` và `postlist` là giá trị hiện tại. `all_statchange` là tổng thay đổi gần đây, không phải điểm cộng cho từng chỉ số; code cũ cộng nhầm nên có thẻ hiện tốc độ 179 thay vì 55.
-- OVR ở danh sách luôn cao hơn OVR ở chi tiết đúng 3.
+- OVR ở danh sách cao hơn `current_ovr` ở chi tiết đúng 3. Mùa đang có phong độ (26PL) cộng thêm `db.liveperf` vào cả hai số này, còn `attr` và `postlist` là điểm gốc, nên hiệu giữa OVR và điểm vị trí là 3 + phong độ.
 
 ### Bước 4: UIC
 
