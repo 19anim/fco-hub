@@ -44,7 +44,7 @@ Khách không có tài khoản: danh sách theo dõi, so sánh và đội hình 
 
 | Trang | Chức năng |
 |---|---|
-| Overview | Lối tắt; các ô số liệu hiện chỉ là khung, chưa có dữ liệu |
+| Overview | Tình trạng hai job đồng bộ, số nội dung đang đăng, vị trí đang bật, lượt hiển thị và bấm 30 ngày; mỗi ô chỉ hiện khi có quyền xem trang tương ứng |
 | Monetization | Tạo, sửa, đăng, gỡ, lưu trữ, nhân bản: video YouTube, link affiliate, banner tài trợ, ô quảng cáo, CTA |
 | Placements | Bật/tắt và chỉnh vị trí hiển thị |
 | Analytics | Lượt hiển thị và lượt bấm |
