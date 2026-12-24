@@ -69,6 +69,8 @@ const playerEnrichmentSchema = new mongoose.Schema(
     parseWarnings: list(String),
     lastDetailSyncedAt: { type: Date }, // missing until the detail was fetched once
     detailStale: { type: Boolean }, // the card list changed after the detail was fetched
+    detailFailures: { type: Number }, // failed attempts in a row to fetch the detail
+    detailRetryAt: { type: Date }, // no new attempt before this time
     missedRuns: { type: Number }, // full scans in a row without this card
     syncedAt: { type: Date, default: Date.now, index: true },
 

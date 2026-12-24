@@ -24,7 +24,7 @@ const LIST_FIELDS = [
   'preferredFoot', 'weakFoot', 'price', 'priceText', 'club',
 ];
 // The detail page of a card is out of date when one of these changes.
-const DETAIL_FIELDS = ['positions', 'overall', 'salary', 'club'];
+const DETAIL_FIELDS = ['displayNameVi', 'positions', 'overall', 'salary', 'club'];
 // A field that most cards of a season lose at once is a change on the source, not news about the cards.
 const GUARDED_FIELDS = ['bestPosition', 'skillMoves', 'preferredFoot', 'weakFoot', 'price', 'club'];
 const GUARD_MIN_CARDS = 20;

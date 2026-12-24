@@ -6,8 +6,19 @@ import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import SyncRun from '../models/SyncRun.js';
 import { buildSearchKey } from './searchText.js';
-import { ATTRIBUTE_DEFS, compactClubCareer } from './cardFormat.js';
+import { compactClubCareer } from './cardFormat.js';
 import { expandCards, saveCard } from './cardStore.js';
+import {
+  buildDetailUpdate,
+  deriveGroupStats,
+  extractClubCareer,
+  extractDetailedStatsFromJson,
+  extractFullNameFromDescription,
+  extractPositionRatings,
+  extractTraitsFromJson,
+  getClubCareerSource,
+  getDetailDb,
+} from '../sync/detailParser.js';
 import { createSourceClient } from '../sync/sourceClient.js';
 import { getNexonMetadata } from './nexonMetadata.js';
 import {
@@ -65,11 +76,6 @@ function sleep(ms) {
 
 function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim();
-}
-
-export function extractFullNameFromDescription(description = '') {
-  const match = String(description).match(/^(.+?)\s+\(mùa giải/i);
-  return normalizeText(match?.[1] || '');
 }
 
 export function extractFullNameFromHtml(html = '') {
@@ -161,15 +167,6 @@ const DETAILED_STAT_LABELS = [
   'TM đổ người', 'TM bắt bóng', 'TM phát bóng', 'TM phản xạ', 'TM chọn vị trí'
 ];
 
-const GROUP_STAT_MAP = [
-  { key: 'pace', labels: ['Tốc độ', 'Tăng tốc'] },
-  { key: 'shooting', labels: ['Dứt điểm', 'Lực sút', 'Sút xa', 'Vô-lê', 'Penalty'] },
-  { key: 'passing', labels: ['Chuyền ngắn', 'Tầm nhìn', 'Tạt bóng', 'Chuyền dài', 'Đá phạt', 'Sút xoáy'] },
-  { key: 'dribbling', labels: ['Rê bóng', 'Giữ bóng', 'Khéo léo', 'Thăng bằng', 'Phản ứng', 'Bình tĩnh'] },
-  { key: 'defending', labels: ['Kèm người', 'Lấy bóng', 'Cắt bóng', 'Xoạc bóng'] },
-  { key: 'physical', labels: ['Đánh đầu', 'Sức mạnh', 'Thể lực', 'Quyết đoán', 'Nhảy'] },
-];
-
 function parsePrice(value = '') {
   const text = normalizeText(value);
   if (!text || text === '0') return { price: null, priceText: text || '' };
@@ -204,16 +201,6 @@ function parseStatsFromText(text, labels) {
     }
   }
   return uniqueStats(stats);
-}
-
-function deriveGroupStats(stats) {
-  const byLabel = new Map(stats.map((stat) => [stat.labelVi, stat.value]));
-  const result = {};
-  for (const group of GROUP_STAT_MAP) {
-    const values = group.labels.map((label) => byLabel.get(label)).filter((value) => Number.isFinite(value));
-    if (values.length) result[group.key] = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
-  }
-  return result;
 }
 
 function parseTraits($) {
@@ -633,89 +620,6 @@ async function fetchSeasonPage(seasonValue, spos = null, retry = 0) {
   }
 }
 
-// FIFAAddict stores each attribute as a direct property on the player db object,
-// keyed by these canonical names (the "ovr" attribute order from their JS bundle).
-// Top-level `attr` object: { sprintspeed: { name, value }, ... } (all 34 attrs)
-function extractDetailedStatsFromJson(attr, boost = 0) {
-  if (!attr || typeof attr !== 'object') return [];
-  return ATTRIBUTE_DEFS
-    .map(({ key, labelVi }) => {
-      const node = attr[key];
-      const baseValue = node && typeof node === 'object' ? Number(node.value) : Number(node);
-      const value = (Number(baseValue) || 0) + boost;
-      return { key, labelVi: (node && node.name) || labelVi, value };
-    })
-    .filter((s) => s.value > 0);
-}
-
-function extractTraitsFromJson(payload) {
-  // payload.traits is keyed by slug → { id, name, desc }
-  const traits = payload.traits || {};
-  const traitsDescription = Object.entries(traits)
-    .filter(([, t]) => t && t.name)
-    .map(([slug, t]) => {
-      const id = t.id ? String(t.id) : '';
-      return {
-        name: normalizeText(t.name),
-        description: normalizeText(t.desc || ''),
-        id,
-        slug,
-        iconUrl: id ? `https://s1.fifaaddict.com/fo4/traits/trait_icon_${id}.png` : '',
-      };
-    });
-  return {
-    hiddenTraits: traitsDescription.map((t) => t.name),
-    traitsDescription,
-  };
-}
-
-// Parse OVR cho từng vị trí từ db.postlist (object keyed 1..N).
-function extractPositionRatings(postlist, boost = 0) {
-  if (!postlist || typeof postlist !== 'object') return [];
-  const ratingBoost = Math.max(0, Number(boost) || 0);
-  return Object.values(postlist)
-    .filter((p) => p && p.name && p.name !== 'ovr')
-    .map((p) => ({
-      code: String(p.text || p.name || '').toUpperCase(),
-      label: String(p.text || p.name || ''),
-      value: (Number(p.value) || 0) + ratingBoost,
-      recommended: Boolean(p.rec_direction),
-    }))
-    .filter((p) => p.value > 0);
-}
-
-export function getDetailDb(payload) {
-  return { ...(payload?.db || {}), ...(payload?.pre || {}) };
-}
-
-function isClubCareerCollection(value) {
-  return Array.isArray(value) || (value && typeof value === 'object');
-}
-
-export function getClubCareerSource(payload) {
-  const preCareer = payload?.pre?.clubcareer;
-  const dbCareer = payload?.db?.clubcareer;
-  if (isClubCareerCollection(preCareer)) return preCareer;
-  if (isClubCareerCollection(dbCareer)) return dbCareer;
-  return [];
-}
-
-export function extractClubCareer(clubcareer) {
-  const entries = Array.isArray(clubcareer)
-    ? clubcareer
-    : clubcareer && typeof clubcareer === 'object'
-      ? Object.values(clubcareer)
-      : [];
-
-  return entries
-    .map((c) => ({
-      team: normalizeText(c.team_name || c.team || c.name || c.teamname || ''),
-      teamId: String(c.team_id || c.teamId || ''),
-      season: normalizeText(c.season || c.year || ''),
-    }))
-    .filter((c) => c.team);
-}
-
 async function fetchApi(params) {
   const response = await axios.get(`${BASE_URL}/api2`, {
     params,
@@ -788,8 +692,7 @@ function detailPayloadToEnrichment(payload, sourceUid) {
   };
 
   const enrichment = apiRowToEnrichment(row);
-  const boost = Number(db.all_statchange || db.update_statchange || 0);
-  const detailedStats = extractDetailedStatsFromJson(payload.attr, boost);
+  const detailedStats = extractDetailedStatsFromJson(payload.attr);
   const traits = extractTraitsFromJson(payload);
   const meta = payload.meta || {};
   const rawDescription = normalizeText(meta.desc || db.desc || '');
@@ -800,7 +703,7 @@ function detailPayloadToEnrichment(payload, sourceUid) {
     keyStats: detailedStats.length ? detailedStats.slice(0, 16) : enrichment.keyStats,
     hiddenTraits: traits.hiddenTraits,
     traitsDescription: traits.traitsDescription,
-    positionRatings: extractPositionRatings(db.postlist, boost),
+    positionRatings: extractPositionRatings(db.postlist),
     clubCareer: extractClubCareer(getClubCareerSource(payload)),
     rawDescription,
     fullNameVi: extractFullNameFromDescription(rawDescription) || enrichment.fullNameVi || '',
@@ -1027,65 +930,8 @@ export async function ensureEnrichmentDetail(enrichmentDoc, { force = false } = 
   // Many cards have no traits at all, so a missing trait does not mean the detail is missing.
   if (enrichmentDoc.lastDetailSyncedAt && !enrichmentDoc.detailStale && !force) return enrichmentDoc;
 
-  // Fetch via protected JSON API (real stats live here, HTML only has zeros)
   const payload = await fetchPlayerJson(enrichmentDoc.sourceUid);
-  const db = getDetailDb(payload);
-  if (!db || typeof db !== 'object') throw new Error('No player db in JSON response');
-
-  // Extract boost (usually 3) to match displayed stats on website
-  const boost = Number(db.all_statchange || db.update_statchange || 0);
-
-  // The 34 attributes live in the top-level `attr` object, not in `pre`.
-  const detailedStats = extractDetailedStatsFromJson(payload.attr, boost);
-  if (!detailedStats.length) throw new Error('No non-zero stats parsed from JSON');
-
-  const traits = extractTraitsFromJson(payload);
-  const meta = payload.meta || {};
-  const rawDescription = normalizeText(meta.desc || db.desc || '');
-  const fullNameVi = extractFullNameFromDescription(rawDescription);
-
-  const update = {
-    detailedStats,
-    keyStats: detailedStats.slice(0, 16),
-    hiddenTraits: traits.hiddenTraits,
-    traitsDescription: traits.traitsDescription,
-    positionRatings: extractPositionRatings(db.postlist, boost),
-    clubCareer: extractClubCareer(getClubCareerSource(payload)),
-    rawDescription,
-    ...(fullNameVi ? { fullNameVi } : {}),
-    parseWarnings: [],
-    detailStale: null,
-    lastDetailSyncedAt: new Date(),
-    syncedAt: new Date(),
-  };
-
-  // Group stats: prefer FIFAAddict's pre-computed attrgroup, else derive
-  const ag = db.attrgroup;
-  if (ag && Array.isArray(ag.data) && ag.data.length >= 6) {
-    [update.pace, update.shooting, update.passing, update.dribbling, update.defending, update.physical] =
-      ag.data.map((n) => Number(n) || null);
-  } else {
-    const groupStats = deriveGroupStats(detailedStats);
-    for (const [k, v] of Object.entries(groupStats)) update[k] = v;
-  }
-
-  // Profile fields from db
-  if (db.height) update.heightCm = Number(db.height);
-  if (db.weight) update.weightKg = Number(db.weight);
-  if (db.age) update.age = Number(db.age);
-  if (db.foot_weak) update.weakFoot = Number(db.foot_weak);
-  if (db.skill_level && !enrichmentDoc.skillMoves) update.skillMoves = Number(db.skill_level);
-  if (db.foot_pref) update.preferredFoot = db.foot_pref;
-  if (db.workrate_att) update.workRateAttack = String(db.workrate_att);
-  if (db.workrate_def) update.workRateDefense = String(db.workrate_def);
-  if (db.reputation) update.reputation = db.reputation;
-  if (db.birthdate) update.birthDateText = db.birthdate;
-  if (db.season_full && !enrichmentDoc.seasonName) update.seasonName = db.season_full;
-  if (db.league_name && !enrichmentDoc.league) update.league = db.league_name;
-  if (db.nation_name && !enrichmentDoc.nation) update.nation = db.nation_name;
-  if (db.team_name && !enrichmentDoc.club) update.club = db.team_name;
-
-  return saveCard({ _id: enrichmentDoc._id }, update);
+  return saveCard({ _id: enrichmentDoc._id }, buildDetailUpdate(payload, enrichmentDoc));
 }
 
 // ── Full discovery: page through the list API, upsert every player ──────────

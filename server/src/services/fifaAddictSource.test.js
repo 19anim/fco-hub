@@ -7,14 +7,13 @@ import {
   buildUicBackfillGroups,
   buildUicFanoutOperations,
   resolveClubCareerBackfillCap,
-  extractClubCareer,
   fetchFifaAddictUicByName,
   getClubCareerPlayerKey,
-  getClubCareerSource,
   getFifaAddictLeagueSlug,
   getSquadmakerRequestToken,
   hasCompatibleClubCareerIdentity,
 } from './fifaAddictSource.js';
+import { extractClubCareer, getClubCareerSource } from '../sync/detailParser.js';
 
 test('reads clubcareer from payload.db when payload.pre exists without clubcareer', () => {
   const clubCareer = getClubCareerSource({

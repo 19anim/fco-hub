@@ -166,3 +166,53 @@ test('fetchImageIfChanged sends the etag and understands "not changed"', async (
   assert.deepEqual(await client.fetchImageIfChanged('/c1.png', '"a"'), { changed: false });
   assert.equal(calls[1].headers['If-None-Match'], '"a"');
 });
+
+const cardDetail = () => new Response(JSON.stringify({ db: { uid: 'a' }, attr: {} }));
+
+test('a token is used for two card details, then a new one is requested', async () => {
+  const { client, calls, tokenCount } = setup(cardDetail);
+  await Promise.all(['a', 'b', 'c', 'd', 'e'].map((uid) => client.fetchCard(uid)));
+  const uses = {};
+  for (const { headers } of calls) uses[headers['X-ARAIWA']] = (uses[headers['X-ARAIWA']] || 0) + 1;
+  assert.deepEqual(Object.values(uses).sort(), [1, 2, 2]);
+  assert.equal(tokenCount(), 3);
+  assert.equal(client.stats().retries, 0);
+});
+
+test('token requests of the same moment have different keys, or the source returns the same token', async () => {
+  const keys = [];
+  const client = createSourceClient({
+    now: () => 1_000_000,
+    sleep: async () => {},
+    fetch: async (url) => {
+      const key = new URL(url).searchParams.get('t');
+      if (!key) return cardDetail();
+      keys.push(key);
+      return new Response('token');
+    },
+  });
+  await Promise.all(['a', 'b', 'c', 'd', 'e', 'f'].map((uid) => client.fetchCard(uid)));
+  assert.equal(keys.length, 3);
+  assert.equal(new Set(keys).size, 3);
+});
+
+test('a card refused with three fresh tokens is given up at once', async () => {
+  const { client, calls } = setup(() => status(401));
+  await assert.rejects(client.fetchCard('gone'), /HTTP 401/);
+  assert.equal(calls.length, 3);
+  assert.equal(new Set(calls.map((call) => call.headers['X-ARAIWA'])).size, 3);
+});
+
+test('a failed token request does not block the next card', async () => {
+  let fail = true;
+  const { client } = setup(cardDetail, {
+    maxAttempts: 1,
+    fetch: async (url) => {
+      if (!String(url).includes('araiwa')) return cardDetail();
+      return fail ? status(500) : new Response('token');
+    },
+  });
+  await assert.rejects(client.fetchCard('a'), /HTTP 500/);
+  fail = false;
+  assert.equal((await client.fetchCard('a')).db.uid, 'a');
+});

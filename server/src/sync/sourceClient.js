@@ -5,6 +5,9 @@ import { SourceFormatError, parseCardPayload, parseListPayload } from './parsers
 export const BASE_URL = 'https://fifaaddict.com';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const TOKEN_LIFETIME_MS = 4 * 60 * 1000;
+// The source accepts a token for two card details, then answers 401. Lists have no such limit.
+const DETAILS_PER_TOKEN = 2;
+const MAX_DETAIL_REFUSALS = 3;
 const MAX_BACKOFF_MS = 60_000;
 const SUCCESSES_TO_SPEED_UP = 100;
 
@@ -45,6 +48,8 @@ export function createSourceClient({
   let errorsInARow = 0;
   let token = null;
   let tokenRequest = null;
+  let detailToken = null;
+  let lastTokenKey = 0;
 
   async function acquire() {
     while (open >= (throttled ? 1 : maxConcurrency)) {
@@ -103,7 +108,9 @@ export function createSourceClient({
   }
 
   async function requestToken() {
-    const url = `${BASE_URL}/api2?rq=araiwa&t=${now().toString(36)}`;
+    // The source derives the token from this key: the same key would return a token that is already in use.
+    lastTokenKey = Math.max(now(), lastTokenKey + 1);
+    const url = `${BASE_URL}/api2?rq=araiwa&t=${lastTokenKey.toString(36)}`;
     return send(url, { 'X-Requested-With': 'XMLHttpRequest' }, async (response) => {
       const value = (await response.text()).trim();
       if (!value || value.length > 500) throw new SourceFormatError('The source returned no usable token');
@@ -119,7 +126,22 @@ export function createSourceClient({
     return token;
   }
 
-  async function request(path, { read, withToken = false, extraHeaders = {} }) {
+  async function getDetailToken() {
+    if (!detailToken || detailToken.uses >= DETAILS_PER_TOKEN || now() - detailToken.createdAt >= TOKEN_LIFETIME_MS) {
+      detailToken = { uses: 0, createdAt: now(), request: requestToken() };
+    }
+    const own = detailToken;
+    own.uses += 1;
+    try {
+      own.token = await own.request;
+      return own.token;
+    } catch (error) {
+      if (detailToken === own) detailToken = null;
+      throw error;
+    }
+  }
+
+  async function request(path, { read, withToken = null, maxRefusals = Infinity, extraHeaders = {} }) {
     const url = new URL(path, BASE_URL).href;
     for (let attempt = 1; ; attempt += 1) {
       let used = null;
@@ -127,15 +149,17 @@ export function createSourceClient({
         assertAvailable();
         const headers = { ...extraHeaders };
         if (withToken) {
-          used = await getToken();
+          used = await withToken();
           Object.assign(headers, { 'X-Requested-With': 'XMLHttpRequest', 'X-ARAIWA': used.value, Cookie: used.cookie });
         }
         return await send(url, headers, read);
       } catch (error) {
         // The token may have expired; another request may already have replaced it.
         if (used && token === used) token = null;
+        if (used && detailToken?.token === used) detailToken = null;
         // A first 403 usually means an old token. A repeated one, or a 429, means we are too fast.
         if (error.status === 429 || (error.status === 403 && attempt > 1)) throttled = true;
+        if (error.status === 401 && attempt >= maxRefusals) throw error;
         if (error instanceof SourceUnavailableError || isPermanent(error) || attempt >= maxAttempts) throw error;
         assertAvailable();
         stats.retries += 1;
@@ -162,13 +186,14 @@ export function createSourceClient({
       const query = new URLSearchParams({ q: 'fo4db', sv: 'vn', locale: 'vn', class: season, spos: `ovr_${ovr[0]}-${ovr[1]}` });
       if (height) query.set('height', `${height[0]}-${height[1]}`);
       if (pos) query.set('pos', pos);
-      return request(`/api2?${query}`, { withToken: true, read: async (response) => parseListPayload(await response.text()) });
+      return request(`/api2?${query}`, { withToken: getToken, read: async (response) => parseListPayload(await response.text()) });
     },
 
-    // Everything the source knows about one card. It answers 401 for a card that no longer exists.
+    // Everything the source knows about one card. It also answers 401 for a card that no longer exists.
     async fetchCard(uid) {
       return request(`/api2?fo4pid=pid${encodeURIComponent(uid)}&locale=vn`, {
-        withToken: true,
+        withToken: getDetailToken,
+        maxRefusals: MAX_DETAIL_REFUSALS,
         read: async (response) => parseCardPayload(await response.text()),
       });
     },
