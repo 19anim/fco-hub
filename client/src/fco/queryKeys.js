@@ -1,4 +1,5 @@
 export const playersKey = (filters = {}) => ['players', filters];
+export const playersByIdsKey = (ids = []) => ['players', 'byIds', ids];
 export const playerDetailKey = (id) => ['playerDetail', id];
 export const playerTableKey = (params = {}) => ['playerTable', params];
 export const metaKey = () => ['meta'];

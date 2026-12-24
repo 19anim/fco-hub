@@ -58,7 +58,7 @@ Khách không có tài khoản: danh sách theo dõi, so sánh và đội hình 
 
 Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controllers/` → `services/` → `models/`.
 
-- **Cầu thủ** (`/api/players`): cả danh sách lẫn chi tiết đều đọc `PlayerEnrichment` (nguồn FIFAAddict); trang chi tiết tự tải bù thẻ chưa từng có chi tiết.
+- **Cầu thủ** (`/api/players`): cả danh sách lẫn chi tiết đều đọc `PlayerEnrichment` (nguồn FIFAAddict); `?ids=` lấy đúng các thẻ đó, tối đa 100 mã mỗi lần (client chia lô bằng `fetchPlayersByIds`); trang chi tiết tự tải bù thẻ chưa từng có chi tiết.
 - **Pipeline cầu thủ** (`server/src/sync/`): `npm run sync` đồng bộ mùa, sprite, nền thẻ, danh sách thẻ của mọi mùa, UIC (mã cầu thủ, dùng cho team color) rồi chi tiết từng thẻ; `--stage=seasons|players|uic|details` chạy riêng một bước, `--dry-run` chỉ báo cáo, `--stage=uic --force` kiểm tra lại UIC của mọi thẻ. Ngắt giữa chừng thì chạy lại lệnh cũ để làm tiếp; có khoá chống chạy trùng (`SyncLock`, hết hạn sau 5 phút). Bước chi tiết đọc khoảng 2,7 thẻ mỗi giây và dừng nhận việc mới sau `--max-minutes` (mặc định 100); `--refresh` là số chi tiết cũ hơn 30 ngày được đọc lại. Không có `--dry-run` là **ghi vào database trong `.env`** và tải ảnh lên Cloudinary. Chạy tự động 03:17 giờ Việt Nam mỗi đêm bằng `.github/workflows/sync-players.yml` (cần Secrets `MONGODB_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`); chạy tay ở tab Actions, chọn được bước và `dry_run`. Log Actions ai cũng xem được: lỗi in ra phải qua `hideDatabase` (`sync/summary.js`). Thiết kế: `docs/superpowers/specs/2026-12-24-player-sync-pipeline-design.md`.
 - **Cách lưu thẻ**: `PlayerEnrichment` lưu dạng gọn (`attributes`, `ratings`, `traitIds`...), API vẫn trả dạng cũ (`detailedStats`, `positionRatings`, `traitsDescription`...). Luôn ghi bằng `saveCard` và đọc bằng `expandCards` (`services/cardStore.js`); thêm trường thì sửa `services/cardFormat.js`. `node scripts/compact-cards.js` chuyển thẻ dạng cũ: mặc định chỉ đo, `--write` là **sao lưu rồi ghi vào database trong `.env`**, `--restore=<file>` để khôi phục.
 - **Sự kiện** (`/api/events`): `.github/workflows/sync-events.yml` quét mỗi 2 giờ bằng `npm run sync:events` (`sync/eventsCli.js`, `fcoCrawler.js`, `eventScanSync.js`; `-- --dry-run` chỉ in kết quả). Cần Chromium vì nhiều trang sự kiện chỉ hiện ngày trong popup, nên web server không tự quét nữa. Ngày lưu dạng 0 giờ UTC của ngày Việt Nam (`vietnamDay`). Sự kiện vắng mặt 2 lần quét đầy đủ liên tiếp sẽ bị ẩn; lần quét thiếu trang thì không tính.
@@ -87,7 +87,6 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 
 ## Vấn đề đã biết (ghi nhận 2026-12-24; sửa xong thì xoá dòng tương ứng)
 
-- `WatchlistView` truyền `ids` nhưng `fetchPlayers` và backend đều bỏ qua, nên cầu thủ ngoài 100 kết quả đầu không hiện trong danh sách theo dõi.
 - Label và Default Limit sửa ở trang Placements bị `seedPlacements.js` ghi đè khi server khởi động lại (trạng thái bật/tắt thì giữ nguyên).
 - Các quyền `assets.*` thiếu trong `EditPermissionsModal.jsx`, nên không cấp được cho manager từ màn hình này.
 - Test đang hỏng sẵn: 1 ở client (`AssetsPage.test.jsx`, thiếu `AssetProvider`). `npm run lint` báo 37 lỗi.
