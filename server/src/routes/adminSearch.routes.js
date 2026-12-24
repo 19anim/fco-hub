@@ -1,6 +1,7 @@
 import express from 'express';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import { adminAuth } from '../middleware/adminAuth.js';
+import { expandCards } from '../services/cardStore.js';
 import { buildAdminPlayerSearchQuery, toLinkedPlayerResult } from '../services/adminPlayerSearch.js';
 
 const router = express.Router();
@@ -17,7 +18,7 @@ router.get('/players', async (req, res) => {
       .limit(Math.min(Number(limit), 50))
       .lean();
 
-    res.json({ success: true, data: { players: players.map(toLinkedPlayerResult) } });
+    res.json({ success: true, data: { players: (await expandCards(players)).map(toLinkedPlayerResult) } });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Search failed', error: err.message });
   }

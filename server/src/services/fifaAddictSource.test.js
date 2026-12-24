@@ -201,13 +201,13 @@ test('clubCareer fanout operations update compatible same-name records only', ()
     {
       updateOne: {
         filter: { _id: '1' },
-        update: { $set: { clubCareer: career } },
+        update: { $set: { clubCareer: [{ team: 'Manchester United', season: '2003 - 2009' }] } },
       },
     },
     {
       updateOne: {
         filter: { _id: '2' },
-        update: { $set: { clubCareer: career } },
+        update: { $set: { clubCareer: [{ team: 'Manchester United', season: '2003 - 2009' }] } },
       },
     },
   ]);

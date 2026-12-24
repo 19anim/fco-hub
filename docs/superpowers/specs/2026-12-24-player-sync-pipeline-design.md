@@ -99,10 +99,10 @@ Báo cáo số mùa, thẻ mới, đổi, ẩn, thiếu chi tiết, thiếu UIC,
 Mỗi thẻ hiện chiếm khoảng 7 KB, nên 92.000 thẻ cần hơn 630 MB, vượt giới hạn 512 MB nếu dùng Atlas miễn phí. Vì vậy cần thu gọn trước khi nạp đủ:
 
 - 34 chỉ số lưu dạng `{ mã: giá trị }`; tên tiếng Việt thêm lại khi trả API.
-- Mô tả trait lưu một lần trong bảng danh mục, thẻ chỉ giữ mã.
-- Bỏ `raw`, `keyStats` và `_id` thừa trong mảng con.
+- Mô tả trait lưu một lần trong bảng danh mục, thẻ chỉ giữ mã và tên. Khoá danh mục là cặp (mã, tên) vì nguồn từng dùng một mã cho hai trait.
+- Bỏ `raw`, `rawDescription`, `keyStats`, `dataQuality`, `_id` thừa trong mảng con, trường rỗng, và các link suy ra được từ mã thẻ.
 
-Mục tiêu dưới 3,5 KB mỗi thẻ. API giữ nguyên định dạng trả về nên giao diện không phải đổi. Danh sách cầu thủ chỉ trả các trường cần hiển thị.
+Mục tiêu dưới 3,5 KB mỗi thẻ. Đo trên 24.002 thẻ thật (2026-12-24): 158,9 MB còn 47,9 MB, tức 2,1 KB mỗi thẻ; 92.000 thẻ cần khoảng 185 MB. Code ở `services/cardFormat.js` và `cardStore.js`, script chuyển đổi là `scripts/compact-cards.js`. API giữ nguyên định dạng trả về nên giao diện không phải đổi. Danh sách cầu thủ chỉ trả các trường cần hiển thị.
 
 ## Chạy trên GitHub Actions
 

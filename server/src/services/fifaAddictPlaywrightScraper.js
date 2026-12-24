@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
+import { saveCard } from './cardStore.js';
 import SyncRun from '../models/SyncRun.js';
 import { buildSearchKey } from './searchText.js';
 
@@ -294,10 +295,10 @@ export async function scrapeFifaAddictWithPlaywright({
             seenKeys.add(key);
             newInPage++;
             try {
-              await PlayerEnrichment.findOneAndUpdate(
+              await saveCard(
                 { source: 'fifaaddict-vn', sourceUid: player.sourceUid, seasonCode: player.seasonCode },
-                { $set: player },
-                { upsert: true, new: true, setDefaultsOnInsert: true }
+                player,
+                { upsert: true }
               );
               totalUpserted++;
             } catch (err) {

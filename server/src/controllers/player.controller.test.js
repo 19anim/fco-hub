@@ -44,3 +44,10 @@ test('escapes player search regex metacharacters', () => {
     }
   );
 });
+
+test('height and weight filters use the stored field names', () => {
+  assert.deepEqual(
+    buildEnrichmentSearchQuery('', '', { minHeight: '190', maxWeight: '80' }),
+    { source: 'fifaaddict-vn', heightCm: { $gte: 190 }, weightKg: { $lte: 80 } }
+  );
+});
