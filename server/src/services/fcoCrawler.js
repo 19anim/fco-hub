@@ -342,16 +342,21 @@ class FCOCrawler {
     let page;
     try {
       page = await browser.newPage();
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
-      await page.waitForTimeout(1000);
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
 
+      // The scripts of the page need up to six seconds before they show anything.
       const guidance = page.getByText(/Hướng dẫn|Thể lệ/i).first();
+      await guidance.waitFor({ state: 'attached', timeout: 12000 }).catch(() => null);
       if (await guidance.count()) {
-        await guidance.click({ timeout: 3000 }).catch(() => null);
         await page.waitForTimeout(500);
+        // A welcome popup may cover the button; the event then goes straight to it.
+        await guidance.click({ timeout: 3000 }).catch(() => guidance.dispatchEvent('click').catch(() => null));
+        await page.waitForTimeout(1500);
       }
 
-      return await page.locator('body').innerText({ timeout: 5000 });
+      const text = await page.locator('body').innerText({ timeout: 5000 });
+      if (!text.trim()) throw new Error('The page stayed empty');
+      return text;
     } catch (error) {
       console.warn(`Could not open ${url}: ${error.message.split('\n')[0]}`);
       return null;
