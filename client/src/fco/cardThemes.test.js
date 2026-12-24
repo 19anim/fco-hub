@@ -51,6 +51,22 @@ describe('getCardThemeForPlayer', () => {
   });
 });
 
+describe('seasons that are not in the registry', () => {
+  it('uses the background stored under the numeric season code', () => {
+    const map = { cardTheme: { 99881: 'https://res.cloudinary.com/demo/99881-v1.png' } };
+    expect(getCardThemeForPlayer({ season: '99881' }, map)).toMatchObject({
+      themeId: '99881',
+      className: 'card-theme-99881',
+      backgroundImage: 'https://res.cloudinary.com/demo/99881-v1.png',
+      hasAsset: true,
+    });
+  });
+
+  it('falls back when there is no such background', () => {
+    expect(getCardThemeForPlayer({ season: '99881' }, {})).toMatchObject({ themeId: CARD_THEME_FALLBACK_ID, source: 'fallback' });
+  });
+});
+
 describe('getCardThemeCoverage', () => {
   it('deduplicates seasons and groups asset-map and fallback themes', () => {
     const coverage = getCardThemeCoverage([

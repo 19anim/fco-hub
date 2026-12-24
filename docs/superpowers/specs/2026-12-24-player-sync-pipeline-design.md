@@ -65,8 +65,9 @@ Nguồn chính lỗi thì thử dự phòng. Cả hai lỗi thì bước đó th
 ### Bước 1: Mùa, sprite, nền thẻ (khoảng 150 yêu cầu)
 
 - Chỉ tải lên Cloudinary khi nội dung ảnh đổi, so bằng ETag rồi mã băm.
-- Mỗi mùa lưu cùng lúc URL ảnh sprite theo phiên bản, toạ độ, và URL nền thẻ. Ảnh và toạ độ không thể lệch nhau dù bị ngắt giữa chừng.
-- Client đọc các trường này từ `/api/players/meta`. `cardThemeRegistry.json` và ảnh sprite cục bộ chỉ còn là dự phòng.
+- Mỗi mùa lưu cùng lúc URL ảnh sprite (đặt tên theo mã băm) và toạ độ. Ảnh và toạ độ không thể lệch nhau dù bị ngắt giữa chừng.
+- Nền thẻ lưu thành phiên bản trong trang Assets (`cardTheme/{mã}`), nên admin vẫn xem lại và quay về bản cũ được. Ảnh do admin tải lên hoặc lưu trữ thì job không ghi đè.
+- Client đọc sprite từ `/api/players/meta` và nền thẻ từ `/api/assets/public-map` theo mã mùa. `cardThemeRegistry.json` và ảnh sprite cục bộ chỉ còn là dự phòng.
 - Mùa 210 và 215 hiện mượn nền 865; giữ ngoại lệ này trong cấu hình.
 
 ### Bước 2: Danh sách thẻ

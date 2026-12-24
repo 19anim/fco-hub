@@ -3,6 +3,7 @@ import PlayerAlias from '../models/PlayerAlias.js';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerUsageAggregate from '../models/PlayerUsageAggregate.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
+import { toSeasonSprite } from '../services/seasonSprite.js';
 import { getNexonMetadata, syncNexonPlayers, isNexonSyncRunning } from '../services/nexonMetadata.js';
 import { enrichSinglePlayer, ensureEnrichmentDetail, fetchFifaAddictTeamsByLeague } from '../services/fifaAddictSource.js';
 import { hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
@@ -428,14 +429,7 @@ export const getPlayerMeta = async (req, res) => {
         seasonLabel: seasonName,
         seasonShortName: seasonName.split(/\s+/)[0] || seasonCode,
         seasonImg,
-        seasonSprite: fifaAddictSeason ? {
-          className: fifaAddictSeason.className,
-          spriteUrl: fifaAddictSeason.spriteUrl,
-          backgroundPosition: fifaAddictSeason.backgroundPosition,
-          backgroundSize: fifaAddictSeason.backgroundSize,
-          width: fifaAddictSeason.width,
-          height: fifaAddictSeason.height,
-        } : null,
+        seasonSprite: toSeasonSprite(fifaAddictSeason),
         sortOrder: Number.isFinite(sortOrder) ? sortOrder : null,
         seasonSort: enrichment?.seasonSort ?? 0,
         count: enrichment?.count || 0,

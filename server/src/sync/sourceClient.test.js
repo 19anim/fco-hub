@@ -147,3 +147,14 @@ test('an empty token is an error, not a request without protection', async () =>
   const client = createSourceClient({ now: () => 0, sleep: async () => {}, maxAttempts: 2, fetch: async () => new Response('') });
   await assert.rejects(client.listCards({ season: '24', ovr: [1, 2] }), /token/i);
 });
+
+test('fetchImageIfChanged sends the etag and understands "not changed"', async () => {
+  const { client, calls } = setup((_, call) => (call === 1
+    ? new Response(new Uint8Array([7]), { headers: { etag: '"a"' } })
+    : new Response(null, { status: 304 })));
+  const first = await client.fetchImageIfChanged('/c1.png');
+  assert.deepEqual([first.changed, [...first.buffer], first.etag], [true, [7], '"a"']);
+  assert.equal(calls[0].headers['If-None-Match'], undefined);
+  assert.deepEqual(await client.fetchImageIfChanged('/c1.png', '"a"'), { changed: false });
+  assert.equal(calls[1].headers['If-None-Match'], '"a"');
+});

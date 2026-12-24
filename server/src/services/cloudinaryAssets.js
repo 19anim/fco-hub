@@ -39,10 +39,10 @@ export async function uploadAssetPath(sdk, filePath, { category, key, version })
   return normalizeUploadResult(result);
 }
 
-export async function uploadAssetBuffer(sdk, buffer, { category, key, version }) {
+export async function uploadImageBuffer(sdk, buffer, options) {
   const result = await new Promise((resolve, reject) => {
     const stream = sdk.uploader.upload_stream(
-      buildUploadOptions(category, key, version),
+      options,
       (error, uploadResult) => {
         if (error) {
           reject(error);
@@ -55,4 +55,8 @@ export async function uploadAssetBuffer(sdk, buffer, { category, key, version })
   });
 
   return normalizeUploadResult(result);
+}
+
+export async function uploadAssetBuffer(sdk, buffer, { category, key, version }) {
+  return uploadImageBuffer(sdk, buffer, buildUploadOptions(category, key, version));
 }
