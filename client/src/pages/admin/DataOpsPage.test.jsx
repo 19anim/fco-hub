@@ -7,7 +7,7 @@ import DataOpsPage from './DataOpsPage.jsx';
 import { createTestQueryClient } from '../../testUtils/queryClient.js';
 
 const { service, auth } = vi.hoisted(() => ({
-  service: { getStatus: vi.fn(), start: vi.fn(), backfillUic: vi.fn() },
+  service: { getStatus: vi.fn(), start: vi.fn() },
   auth: { user: { role: 'owner', permissions: [] } },
 }));
 vi.mock('../../services/adminSync', () => ({ adminSync: service }));
@@ -90,7 +90,6 @@ describe('DataOpsPage', () => {
     auth.user = { role: 'manager', permissions: ['dataOps.view'] };
     await render();
     expect(button('Sync players now')).toBeUndefined();
-    expect(button('Fill in missing UIC')).toBeUndefined();
   });
 
   it('shows a failed request instead of an empty page', async () => {

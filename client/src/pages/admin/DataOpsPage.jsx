@@ -9,7 +9,7 @@ const REFRESH_MS = 15_000;
 const SEASONS_SHOWN = 12;
 
 const JOBS = {
-  players: { label: 'Players', schedule: 'Every night at 03:17', desc: 'Seasons, badges and card images, the card list, then the details of new and changed cards.' },
+  players: { label: 'Players', schedule: 'Every night at 03:17', desc: 'Seasons, badges and card images, the card list, the player on each card (UIC), then the details of new and changed cards.' },
   events: { label: 'Events', schedule: 'Every two hours', desc: 'Event pages of Garena, with the dates from their guide popup.' },
 };
 const SOURCE_LABELS = { 'player-sync': 'Players', 'event-scan': 'Events' };
@@ -179,11 +179,11 @@ export default function DataOpsPage() {
   const { data, error, isFetching, refetch } = useQuery({ queryKey: STATUS_KEY, queryFn: adminSync.getStatus, refetchInterval: REFRESH_MS });
 
   const action = useMutation({
-    mutationFn: (run) => run(),
+    mutationFn: (name) => adminSync.start(name),
     onSettled: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
   });
-  const confirmAndRun = (question, run) => {
-    if (window.confirm(question)) action.mutate(run);
+  const start = (name) => {
+    if (window.confirm(`Start the ${JOBS[name].label.toLowerCase()} sync now?`)) action.mutate(name);
   };
   const { totals } = data || {};
 
@@ -234,25 +234,13 @@ export default function DataOpsPage() {
                 canStart={data.canStart}
                 mayRun={mayRun}
                 starting={action.isPending}
-                onStart={(name) => confirmAndRun(`Start the ${JOBS[name].label.toLowerCase()} sync now?`, () => adminSync.start(name))}
+                onStart={start}
               />
             ))}
           </div>
 
           <Runs runs={data.runs} />
           <Seasons seasons={data.seasons} />
-
-          {mayRun && (
-            <section className="flex items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-1 px-5 py-4">
-              <div>
-                <h2 className="text-sm font-semibold text-ink">UIC</h2>
-                <p className="mt-0.5 text-xs text-ink-muted">Team colors need the base player of every card. This still runs on the web server and is not part of the nightly sync.</p>
-              </div>
-              <button type="button" className={buttonClass} disabled={action.isPending} onClick={() => confirmAndRun('Fill in the missing UIC now?', adminSync.backfillUic)}>
-                <Play className="h-3 w-3" /> Fill in missing UIC
-              </button>
-            </section>
-          )}
         </>
       )}
     </div>

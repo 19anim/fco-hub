@@ -6,6 +6,7 @@ import {
   parseListPayload,
   parsePngSize,
   parsePrice,
+  parseSearchPayload,
   parseSeasonOptions,
   parseSpriteSheet,
 } from './parsers.js';
@@ -120,4 +121,14 @@ test('parseSpriteSheet takes the image of the class that has the positions', () 
   const css = `.badged{background-image:url(/other.png)}.menu .badgedss{background-image:url(/menu.png)}
     .badgedss{background-image:url(/right.png)}.badgedss.y1{background-position:0 0;background-size:1800% 1200%}`;
   assert.equal(parseSpriteSheet(css, 'https://site.test/a.css').imageUrl, 'https://site.test/right.png');
+});
+
+test('parseSearchPayload keeps id, UIC and the OVR that the filter uses', () => {
+  const answer = (rows) => JSON.stringify({ results: rows });
+  assert.deepEqual(parseSearchPayload(answer([{ uid: 'a', uic: 'pele', year: 100, ovr: 97 }]), '100'), [{ uid: 'a', uic: 'pele', attrB: 100 }]);
+  assert.deepEqual(parseSearchPayload(answer([]), '100'), []);
+  assert.throws(() => parseSearchPayload('{"error":"denied"}', '100'), { name: 'SourceFormatError' });
+  assert.throws(() => parseSearchPayload(answer([{ uid: 'a', year: 100, ovr: 97 }]), '100'), /no UIC/);
+  // An ignored season filter must not look like a small season.
+  assert.throws(() => parseSearchPayload(answer([{ uid: 'a', uic: 'x', year: 200, ovr: 97 }]), '100'), /another season/);
 });

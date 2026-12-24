@@ -1,5 +1,5 @@
 // The only place that talks to FIFAAddict: token, speed limit, retries and the emergency stop.
-import { SourceFormatError, parseCardPayload, parseListPayload } from './parsers.js';
+import { SourceFormatError, parseCardPayload, parseListPayload, parseSearchPayload } from './parsers.js';
 
 // vn.fifaaddict.com does not resolve on every network; the main domain serves the same VN data.
 export const BASE_URL = 'https://fifaaddict.com';
@@ -27,7 +27,25 @@ class HttpError extends Error {
   }
 }
 
+const readCookies = (response) => response.headers.getSetCookie().map((item) => item.split(';')[0]).join('; ');
+
 const isPermanent = (error) => error instanceof HttpError && error.status < 500 && ![401, 403, 408, 429].includes(error.status);
+
+// A token that parallel requests share until it is old or refused.
+function shareToken(load, now) {
+  let token = null;
+  let pending = null;
+  return {
+    async get() {
+      if (token && now() - token.createdAt < TOKEN_LIFETIME_MS) return token;
+      pending ??= load().then((fresh) => (token = fresh)).finally(() => { pending = null; });
+      return pending;
+    },
+    drop(used) {
+      if (token === used) token = null;
+    },
+  };
+}
 
 export function createSourceClient({
   fetch = globalThis.fetch,
@@ -46,8 +64,6 @@ export function createSourceClient({
   let throttled = false;
   let successesInARow = 0;
   let errorsInARow = 0;
-  let token = null;
-  let tokenRequest = null;
   let detailToken = null;
   let lastTokenKey = 0;
 
@@ -77,13 +93,14 @@ export function createSourceClient({
   }
 
   // One HTTP request. `read` turns the response into the result, so a broken body counts as a failure too.
-  async function send(url, headers, read) {
+  async function send(url, { body, headers }, read) {
     await acquire();
     try {
       await waitForTurn();
       assertAvailable();
       stats.requests += 1;
       const response = await fetch(url, {
+        ...(body ? { method: 'POST', body } : {}),
         headers: { 'User-Agent': USER_AGENT, Referer: `${BASE_URL}/fo4db`, ...headers },
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -111,20 +128,23 @@ export function createSourceClient({
     // The source derives the token from this key: the same key would return a token that is already in use.
     lastTokenKey = Math.max(now(), lastTokenKey + 1);
     const url = `${BASE_URL}/api2?rq=araiwa&t=${lastTokenKey.toString(36)}`;
-    return send(url, { 'X-Requested-With': 'XMLHttpRequest' }, async (response) => {
+    return send(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } }, async (response) => {
       const value = (await response.text()).trim();
       if (!value || value.length > 500) throw new SourceFormatError('The source returned no usable token');
-      const cookie = response.headers.getSetCookie().map((item) => item.split(';')[0]).join('; ');
-      return { value, cookie, createdAt: now() };
+      return { headers: { 'X-ARAIWA': value, Cookie: readCookies(response) }, createdAt: now() };
     });
   }
 
-  async function getToken() {
-    if (token && now() - token.createdAt < TOKEN_LIFETIME_MS) return token;
-    tokenRequest ??= requestToken().then((fresh) => { token = fresh; }).finally(() => { tokenRequest = null; });
-    await tokenRequest;
-    return token;
+  async function requestSearchToken() {
+    return send(`${BASE_URL}/fco-squadmaker/api_bootstrap.php?lang=vn`, { headers: {} }, async (response) => {
+      const value = (await response.text()).match(/requestToken"\s*:\s*"([a-z0-9]+)"/i)?.[1];
+      if (!value) throw new SourceFormatError('The squad maker returned no usable token');
+      return { headers: { 'X-Squadmaker-Token': value, Cookie: readCookies(response) }, createdAt: now() };
+    });
   }
+
+  const listToken = shareToken(requestToken, now);
+  const searchToken = shareToken(requestSearchToken, now);
 
   async function getDetailToken() {
     if (!detailToken || detailToken.uses >= DETAILS_PER_TOKEN || now() - detailToken.createdAt >= TOKEN_LIFETIME_MS) {
@@ -141,7 +161,7 @@ export function createSourceClient({
     }
   }
 
-  async function request(path, { read, withToken = null, maxRefusals = Infinity, extraHeaders = {} }) {
+  async function request(path, { read, body, withToken = null, maxRefusals = Infinity, extraHeaders = {} }) {
     const url = new URL(path, BASE_URL).href;
     for (let attempt = 1; ; attempt += 1) {
       let used = null;
@@ -150,12 +170,13 @@ export function createSourceClient({
         const headers = { ...extraHeaders };
         if (withToken) {
           used = await withToken();
-          Object.assign(headers, { 'X-Requested-With': 'XMLHttpRequest', 'X-ARAIWA': used.value, Cookie: used.cookie });
+          Object.assign(headers, { 'X-Requested-With': 'XMLHttpRequest' }, used.headers);
         }
-        return await send(url, headers, read);
+        return await send(url, { body, headers }, read);
       } catch (error) {
         // The token may have expired; another request may already have replaced it.
-        if (used && token === used) token = null;
+        listToken.drop(used);
+        searchToken.drop(used);
         if (used && detailToken?.token === used) detailToken = null;
         // A first 403 usually means an old token. A repeated one, or a 429, means we are too fast.
         if (error.status === 429 || (error.status === 403 && attempt > 1)) throttled = true;
@@ -186,7 +207,22 @@ export function createSourceClient({
       const query = new URLSearchParams({ q: 'fo4db', sv: 'vn', locale: 'vn', class: season, spos: `ovr_${ovr[0]}-${ovr[1]}` });
       if (height) query.set('height', `${height[0]}-${height[1]}`);
       if (pos) query.set('pos', pos);
-      return request(`/api2?${query}`, { withToken: getToken, read: async (response) => parseListPayload(await response.text()) });
+      return request(`/api2?${query}`, { withToken: listToken.get, read: async (response) => parseListPayload(await response.text()) });
+    },
+
+    // The same filters as `listCards`, but `season` is the season code. Returns at most 99 rows: { uid, uic, attrB }.
+    searchCards({ season, ovr, height, pos }) {
+      const body = new URLSearchParams({ season_ids: season, servers: 'vn', min_ovr: ovr[0], max_ovr: ovr[1] });
+      if (height) {
+        body.set('min_height', height[0]);
+        body.set('max_height', height[1]);
+      }
+      if (pos) body.set('positions', pos.toUpperCase());
+      return request('/fco-squadmaker/api_search.php', {
+        withToken: searchToken.get,
+        body,
+        read: async (response) => parseSearchPayload(await response.text(), season),
+      });
     },
 
     // Everything the source knows about one card. It also answers 401 for a card that no longer exists.

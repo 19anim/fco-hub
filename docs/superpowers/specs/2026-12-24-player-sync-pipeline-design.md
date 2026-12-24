@@ -88,7 +88,19 @@ Thẻ vắng 3 lần quét đủ liên tiếp thì bị ẩn bằng cách đổi
 
 Ghi theo lô. So sánh nội dung để chỉ ghi thẻ thật sự đổi. OVR, vị trí, lương hoặc CLB đổi thì đưa vào hàng đợi chi tiết; chỉ đổi giá thì không.
 
-### Bước 3: Chi tiết
+### Bước 3: UIC
+
+UIC là mã của cầu thủ trên thẻ, cần cho team color. Danh sách thẻ và trang chi tiết không có mã này; trang squad maker của nguồn có, và API tìm kiếm của nó trả đúng cặp mã thẻ và UIC. Vì vậy không còn ghép theo tên và ngày sinh: cách cũ gán nhầm một số thẻ.
+
+Đã làm trong `stages/uic.js` và `uicStore.js`:
+
+- Chỉ hỏi những mùa và khoảng OVR có thẻ còn thiếu UIC, chia nhỏ bằng `seasonWalker` như bước 2. Mỗi yêu cầu trả tối đa 99 thẻ, không cần token riêng cho từng thẻ.
+- Thẻ có UIC khác với nguồn thì được sửa. Quá nửa số UIC đã lưu của một mùa bị khác thì không ghi mùa đó: nguồn đã đổi mã, cần người xem lại.
+- Thẻ mà trang tìm kiếm chưa có thì hỏi lại ở lượt sau.
+- `--stage=uic --force` kiểm tra mọi thẻ, kể cả thẻ đã có UIC.
+- Bộ lọc OVR của trang tìm kiếm dùng cùng số với danh sách thẻ, nhưng số nó trả về thấp hơn 3.
+
+### Bước 4: Chi tiết
 
 Một yêu cầu lấy đủ chỉ số, trait, lịch sử CLB, thông tin cá nhân. Hàng đợi ưu tiên: thẻ vừa đổi chỉ số, thẻ chưa có chi tiết theo OVR giảm dần, thẻ cũ nhất. Thẻ lỗi được hẹn lại theo thời gian tăng dần.
 
@@ -106,10 +118,6 @@ Các điểm của nguồn cần nhớ:
 - Token được tính từ tham số `t`: hai yêu cầu trùng `t` nhận cùng một token, nên `t` phải luôn khác nhau.
 - `attr` và `postlist` là giá trị hiện tại. `all_statchange` là tổng thay đổi gần đây, không phải điểm cộng cho từng chỉ số; code cũ cộng nhầm nên có thẻ hiện tốc độ 179 thay vì 55.
 - OVR ở danh sách cao hơn `current_ovr` ở chi tiết đúng 3. Mùa đang có phong độ (26PL) cộng thêm `db.liveperf` vào cả hai số này, còn `attr` và `postlist` là điểm gốc, nên hiệu giữa OVR và điểm vị trí là 3 + phong độ.
-
-### Bước 4: UIC
-
-Chỉ thẻ còn thiếu, ghép theo tên và ngày sinh như hiện nay. Cần cho team color.
 
 ### Bước 5: Đối soát
 
@@ -155,9 +163,9 @@ GitHub có thể chạy trễ lịch, và tự tắt lịch của repo public sa
 | `parsers.js` | Hàm thuần đọc HTML, CSS, JSON |
 | `validators.js` | Kiểm tra dữ liệu trước khi ghi |
 | `seasonWalker.js` | Thuật toán chia nhỏ, không biết gì về database |
-| `stages/*.js` | `seasons`, `players`, `details`, `identity`, `reconcile` |
-| `pipeline.js` | Khoá, tiến độ, ngân sách thời gian, chạy tiếp, huỷ |
-| `cli.js` | `npm run sync -- [--stages=] [--max-minutes=] [--dry-run]` |
+| `stages/*.js` | `seasons`, `players`, `uic`, `details` |
+| `syncSession.js` | Khoá, tiến độ, lịch sử chạy |
+| `cli.js` | `npm run sync -- [--stage=] [--max-minutes=] [--dry-run]` |
 
 Web server không chạy crawl nữa. Nút "Đồng bộ ngay" gọi `workflow_dispatch` của GitHub bằng token chỉ có quyền Actions của repo này.
 
@@ -168,7 +176,7 @@ Web server không chạy crawl nữa. Nút "Đồng bộ ngay" gọi `workflow_d
 | Scrape Seasons, Scrape Card Themes | Thay bằng bước 1 |
 | Discover by Season | Thay bằng bước 2 |
 | Bulk Detail, hai job Backfill Club Career | Thay bằng bước 3 |
-| Backfill UIC | Thành bước 4 |
+| Backfill UIC | Thay bằng bước 3, đọc theo mùa thay vì theo tên |
 | Sync Nexon | Xoá; tên mùa lấy từ FIFAAddict |
 | `discover`, `discover-v2`, `discover-pids`, `discover-hybrid`, `scrape-playwright`, `sync`, `sync-all`, `sync-full`, `resync` | Xoá |
 | Cron sự kiện trong web server | Đã chuyển sang `sync-events.yml`; lỗi mở trình duyệt được báo thay vì bị nuốt. Sửa kèm: năm của khoảng ngày qua Tết Dương lịch, ngày cũ còn sót khi sự kiện mở lại, sự kiện bị ẩn khi quét thiếu trang. `POST /api/events/scan` chuyển thành gọi workflow này |
@@ -177,7 +185,7 @@ Giữ `GET /api/enrichment/fifaaddict/seasons` vì trang Monetization đang dùn
 
 ## Data Ops
 
-Đã làm (`DataOpsPage.jsx`, `services/syncStatus.js`). Khi server chưa có `GITHUB_ACTIONS_TOKEN`, nút chạy được thay bằng liên kết sang GitHub. Nút Backfill UIC được giữ tới khi có bước 4.
+Đã làm (`DataOpsPage.jsx`, `services/syncStatus.js`). Khi server chưa có `GITHUB_ACTIONS_TOKEN`, nút chạy được thay bằng liên kết sang GitHub. Nút Backfill UIC đã bỏ khi có bước 3.
 
 Nút "Đồng bộ ngay", tiến độ từng bước, độ đầy đủ theo mùa, tuổi dữ liệu, cảnh báo, 10 lượt gần nhất kèm liên kết tới log Actions, và lần quét sự kiện gần nhất. Quyền `dataOps.run` để chạy, `dataOps.view` để xem, có audit log. Bỏ các nút cũ.
 
