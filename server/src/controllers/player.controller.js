@@ -201,6 +201,24 @@ async function getRelatedSeasons({ player, enrichment }) {
     .sort((a, b) => Number(b.seasonId || 0) - Number(a.seasonId || 0) || (b.overall || 0) - (a.overall || 0));
 }
 
+// Sorts only ids and sort keys, then loads the cards of the page. Sorting whole cards exceeds the
+// 32 MB the database allows. The id decides between equal cards, so no card shows up on two pages.
+export async function findCardPage(Card, { query, sort, skip, limit }) {
+  const keys = Object.fromEntries(Object.keys(sort).map((key) => [key, 1]));
+  const page = await Card.aggregate([
+    { $match: query },
+    { $project: keys },
+    { $sort: { ...sort, _id: 1 } },
+    { $skip: skip },
+    { $limit: limit },
+    { $project: { _id: 1 } },
+  ]);
+  const ids = page.map((item) => item._id);
+  const cards = await Card.find({ _id: { $in: ids } }).lean();
+  const byId = new Map(cards.map((card) => [String(card._id), card]));
+  return ids.map((id) => byId.get(String(id))).filter(Boolean);
+}
+
 // GET /api/players - List & search players
 // Strategy: PlayerEnrichment is the ONLY source.
 export const getPlayers = async (req, res) => {
@@ -287,7 +305,7 @@ export const getPlayers = async (req, res) => {
     })();
 
     const [enrichmentRows, total] = await Promise.all([
-      PlayerEnrichment.find(enrichmentQuery).sort(enrichmentSort).skip(skip).limit(limitNum).lean(),
+      findCardPage(PlayerEnrichment, { query: enrichmentQuery, sort: enrichmentSort, skip, limit: limitNum }),
       PlayerEnrichment.countDocuments(enrichmentQuery),
     ]);
 
