@@ -1,0 +1,48 @@
+# Reads the Garena event pages every two hours. Needs a browser: many event pages show their dates only in a popup.
+# Secret: MONGODB_URI. The log is public: never print it or the database address.
+name: Sync events
+
+on:
+  schedule:
+    # From 00:23, right after events start and end at midnight.
+    - cron: '23 */2 * * *'
+      timezone: 'Asia/Ho_Chi_Minh'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show what was found, write nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-events
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --omit=dev
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Scan
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then args=(--dry-run); else args=(); fi
+          node src/sync/eventsCli.js "${args[@]}"

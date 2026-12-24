@@ -9,6 +9,7 @@
     "dev": "nodemon src/server.js",
     "test": "node --test \"src/**/*.test.js\" \"scripts/**/*.test.js\"",
     "sync": "node src/sync/cli.js",
+    "sync:events": "node src/sync/eventsCli.js",
     "test:assets": "node --test \"src/**/*[aA]sset*.test.js\" \"scripts/assetMigration/*.test.js\"",
     "assets:migrate-cloudinary": "node scripts/migrateCloudinaryAssets.js"
   },

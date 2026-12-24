@@ -1,6 +1,6 @@
 import Event from '../models/Event.js';
 import FCOCrawler from '../services/fcoCrawler.js';
-import { syncScannedEvents } from '../services/eventScanSync.js';
+import { runEventScan } from '../services/eventScanSync.js';
 
 const crawler = new FCOCrawler();
 
@@ -48,20 +48,7 @@ export const scanEvents = async (req, res) => {
   try {
     console.log('Starting event scan...');
     
-    const scannedEvents = await crawler.getEvents();
-    const result = await syncScannedEvents(Event, scannedEvents);
-
-    // Mark old events as expired
-    const now = new Date();
-    await Event.updateMany(
-      {
-        endDate: { $lt: now },
-        status: 'Active',
-      },
-      {
-        $set: { status: 'Expired' },
-      }
-    );
+    const result = await runEventScan({ crawler, Event });
 
     console.log(`Scan completed: ${result.total} total, ${result.active} active`);
     
