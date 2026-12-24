@@ -1,5 +1,5 @@
 // The only place that talks to FIFAAddict: token, speed limit, retries and the emergency stop.
-import { SourceFormatError, parseListPayload } from './parsers.js';
+import { SourceFormatError, parseCardPayload, parseListPayload } from './parsers.js';
 
 // vn.fifaaddict.com does not resolve on every network; the main domain serves the same VN data.
 export const BASE_URL = 'https://fifaaddict.com';
@@ -163,6 +163,14 @@ export function createSourceClient({
       if (height) query.set('height', `${height[0]}-${height[1]}`);
       if (pos) query.set('pos', pos);
       return request(`/api2?${query}`, { withToken: true, read: async (response) => parseListPayload(await response.text()) });
+    },
+
+    // Everything the source knows about one card. It answers 401 for a card that no longer exists.
+    async fetchCard(uid) {
+      return request(`/api2?fo4pid=pid${encodeURIComponent(uid)}&locale=vn`, {
+        withToken: true,
+        read: async (response) => parseCardPayload(await response.text()),
+      });
     },
 
     stats: () => ({ ...stats, throttled }),

@@ -68,6 +68,8 @@ const playerEnrichmentSchema = new mongoose.Schema(
 
     parseWarnings: list(String),
     lastDetailSyncedAt: { type: Date }, // missing until the detail was fetched once
+    detailStale: { type: Boolean }, // the card list changed after the detail was fetched
+    missedRuns: { type: Number }, // full scans in a row without this card
     syncedAt: { type: Date, default: Date.now, index: true },
 
     ...Object.fromEntries(LEGACY_FIELDS.map((field) => [field, { type: mongoose.Schema.Types.Mixed }])),

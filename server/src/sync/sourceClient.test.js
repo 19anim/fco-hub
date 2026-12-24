@@ -52,6 +52,14 @@ test('listCards leaves out filters that were not asked for', async () => {
   assert.equal(calls[0].url.searchParams.has('height'), false);
 });
 
+test('fetchCard asks for one card with the token and refuses an incomplete answer', async () => {
+  const { client, calls } = setup((_, call) => new Response(call === 1 ? '{"db":{"uid":"abc"},"attr":{"stamina":{"value":60}}}' : '{"db":{}}'), { maxAttempts: 1 });
+  assert.equal((await client.fetchCard('abc')).db.uid, 'abc');
+  assert.equal(calls[0].url.searchParams.get('fo4pid'), 'pidabc');
+  assert.equal(calls[0].headers['X-ARAIWA'], 'token-1');
+  await assert.rejects(client.fetchCard('abc'), { name: 'SourceFormatError' });
+});
+
 test('the token is shared by parallel requests and renewed when it gets old', async () => {
   const { client, tokenCount, advance } = setup(() => list());
   await Promise.all([1, 2, 3].map(() => client.listCards({ season: '24', ovr: [1, 2] })));

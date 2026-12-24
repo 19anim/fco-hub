@@ -80,6 +80,12 @@ Quét từng mùa bằng cách chia nhỏ dần:
 4. Thẻ có ở yêu cầu lớn mà mất ở các yêu cầu nhỏ (ví dụ không có chiều cao) thì hỏi thêm theo vị trí.
 5. Vẫn đầy thì ghi mùa đó là "chưa đủ" và cảnh báo. Không bao giờ dừng im lặng.
 
+Quét xong mùa nào ghi mùa đó, mùa có lần quét cũ nhất đi trước, mùa quét chưa tới 12 giờ thì bỏ qua. Vì vậy ngắt giữa chừng không cần lưu vị trí: lượt sau tự làm tiếp phần còn lại.
+
+Không ghi một mùa nếu quá nửa số thẻ biến mất, hoặc quá nửa số thẻ mất cùng một trường (giá, CLB, kỹ năng, chân, vị trí chính): đó là nguồn đổi cấu trúc, không phải dữ liệu mới.
+
+Thẻ vắng 3 lần quét đủ liên tiếp thì bị ẩn bằng cách đổi `source` thành `fifaaddict-vn:hidden`, vì mọi truy vấn của trang đều lọc theo `source`. Thẻ quay lại thì tự hiện. Thẻ của mùa đã ẩn cũng vậy.
+
 Ghi theo lô. So sánh nội dung để chỉ ghi thẻ thật sự đổi. OVR, vị trí, lương hoặc CLB đổi thì đưa vào hàng đợi chi tiết; chỉ đổi giá thì không.
 
 ### Bước 3: Chi tiết

@@ -21,6 +21,11 @@ const fifaAddictSeasonSchema = new mongoose.Schema(
     sortOrder: { type: Number, default: null },
     isActive: { type: Boolean, default: true },
     missedRuns: { type: Number, default: 0 }, // successful syncs in a row without this season
+    cardList: { // last scan of the cards of this season
+      syncedAt: { type: Date },
+      count: { type: Number },
+      complete: { type: Boolean },
+    },
     cardBackground: {
       etag: { type: String, default: '' },
       hash: { type: String, default: '' },
