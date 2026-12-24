@@ -177,6 +177,8 @@ Giữ `GET /api/enrichment/fifaaddict/seasons` vì trang Monetization đang dùn
 
 ## Data Ops
 
+Đã làm (`DataOpsPage.jsx`, `services/syncStatus.js`). Khi server chưa có `GITHUB_ACTIONS_TOKEN`, nút chạy được thay bằng liên kết sang GitHub. Nút Backfill UIC được giữ tới khi có bước 4.
+
 Nút "Đồng bộ ngay", tiến độ từng bước, độ đầy đủ theo mùa, tuổi dữ liệu, cảnh báo, 10 lượt gần nhất kèm liên kết tới log Actions, và lần quét sự kiện gần nhất. Quyền `dataOps.run` để chạy, `dataOps.view` để xem, có audit log. Bỏ các nút cũ.
 
 ## Kiểm thử

@@ -13,6 +13,7 @@ const syncRunSchema = new mongoose.Schema(
     failed: { type: Number, default: 0 },
     message: { type: String, default: '' },
     errors: [{ type: String }],
+    url: { type: String, default: '' }, // the log on GitHub Actions
   },
   { timestamps: true, suppressReservedKeysWarning: true }
 );

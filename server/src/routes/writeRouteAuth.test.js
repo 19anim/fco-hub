@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import playerRoutes from './player.routes.js';
 import eventRoutes from './event.routes.js';
+import adminSyncRoutes from './adminSync.routes.js';
 
 // Runs only the guards in front of the controller, so no DB or network is touched.
 function runGuards(router, method, path, session) {
@@ -31,6 +32,7 @@ for (const [name, router, method, path] of [
   ['POST /api/players', playerRoutes, 'post', '/'],
   ['PUT /api/players/:id', playerRoutes, 'put', '/:id'],
   ['POST /api/events/scan', eventRoutes, 'post', '/scan'],
+  ['POST /api/admin/sync/:job/run', adminSyncRoutes, 'post', '/:job/run'],
 ]) {
   test(`${name} requires the dataOps.run permission`, () => {
     assert.equal(runGuards(router, method, path, {}), 401);
