@@ -1,6 +1,6 @@
-// Finds every card of a season although the source returns at most 100 rows and has no paging.
+// Finds every card of a season although the source returns at most one page of rows and has no paging.
 //
-// A request is complete only when it returns fewer than 100 rows. A full one is split into smaller,
+// A request is complete only when it returns less than a full page. A full one is split into smaller,
 // non-overlapping requests: first by OVR, then by height, then by position. The parts are always
 // requested; the rows of the parent are never assumed to cover any of them.
 
@@ -39,7 +39,8 @@ function split({ ovr, height, pos }, rows) {
   return POSITIONS.map((position) => ({ ovr, height, pos: position }));
 }
 
-export async function walkSeason({ listCards, season }) {
+// `ovr` limits the walk to a part of the season.
+export async function walkSeason({ listCards, season, ovr = OVR_RANGE, pageSize = PAGE_SIZE }) {
   const rows = new Map();
   const overflows = [];
   const inconsistencies = [];
@@ -49,7 +50,7 @@ export async function walkSeason({ listCards, season }) {
     const page = await listCards({ season, ...filters });
     const found = new Set(page.map((row) => row.uid));
     page.forEach((row) => rows.set(row.uid, row));
-    if (page.length < PAGE_SIZE) return found;
+    if (page.length < pageSize) return found;
 
     const parts = split(filters, page);
     if (!parts) {
@@ -73,6 +74,6 @@ export async function walkSeason({ listCards, season }) {
     return inParts;
   }
 
-  await visit({ ovr: OVR_RANGE });
+  await visit({ ovr });
   return { rows, overflows, inconsistencies };
 }

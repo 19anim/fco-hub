@@ -4,9 +4,8 @@ name: Sync events
 
 on:
   schedule:
-    # From 00:23, right after events start and end at midnight.
-    - cron: '23 */2 * * *'
-      timezone: 'Asia/Ho_Chi_Minh'
+    # UTC: from 00:23 in Vietnam, right after events start and end at midnight.
+    - cron: '23 1-23/2 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

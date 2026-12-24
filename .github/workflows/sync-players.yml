@@ -1,19 +1,19 @@
-# Updates seasons, cards and card details from FIFAAddict every night.
+# Updates seasons, cards, UICs and card details from FIFAAddict every night.
 # Secrets: MONGODB_URI, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET.
 # The log is public: never print a secret or the database address.
 name: Sync players
 
 on:
   schedule:
-    - cron: '17 3 * * *'
-      timezone: 'Asia/Ho_Chi_Minh'
+    # UTC: 03:17 in Vietnam.
+    - cron: '17 20 * * *'
   workflow_dispatch:
     inputs:
       stage:
         description: What to update
         type: choice
         default: all
-        options: [all, seasons, players, details]
+        options: [all, seasons, players, uic, details]
       dry_run:
         description: Only report, write nothing
         type: boolean

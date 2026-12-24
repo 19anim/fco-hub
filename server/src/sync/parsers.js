@@ -115,6 +115,21 @@ export function parseListPayload(text) {
   return payload.db;
 }
 
+// The search of the squad maker, the only place where the source tells which player a card shows (UIC).
+// It displays an OVR that is 3 lower than the one its filter, and the card list, use.
+export function parseSearchPayload(text, seasonCode) {
+  const rows = parseJson(text, 'Card search')?.results;
+  if (!Array.isArray(rows)) {
+    throw new SourceFormatError(`Card search has no "results" array: ${normalizeText(text).slice(0, 120)}`);
+  }
+  return rows.map((row) => {
+    const card = { uid: normalizeText(row.uid), uic: normalizeText(row.uic), attrB: toNumber(row.ovr) + 3 };
+    if (!card.uid || !card.uic) throw new SourceFormatError('Card search has a row with no UIC');
+    if (String(row.year) !== seasonCode) throw new SourceFormatError(`Card search answered with another season (${row.year})`);
+    return card;
+  });
+}
+
 export function parseCardRow(row) {
   const positions = [1, 2, 3, 4]
     .map((index) => ({ position: normalizeText(row[`pos${index}`]), overall: toNumber(row[`pos${index}val`]) }))

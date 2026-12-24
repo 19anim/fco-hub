@@ -1,4 +1,4 @@
-// Stage 3: attributes, ratings, traits, club career and body data of each card, one request per card.
+// Stage 4: attributes, ratings, traits, club career and body data of each card, one request per card.
 //
 // Cards are written in small batches, and a written card leaves the queue. A run that stops half-way
 // therefore needs no saved position: the next run continues by itself.

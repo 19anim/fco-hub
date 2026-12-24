@@ -1,8 +1,9 @@
-// npm run sync                                  update seasons, the card list of every season, then card details
+// npm run sync                                  update seasons, the card list of every season, UICs, then card details
 // npm run sync -- --dry-run                     show what that would change, write nothing
-//   --stage=seasons|players|details             only one of the three
+//   --stage=seasons|players|uic|details         only one of them
 //   --seasons=live,24                           only these seasons (players stage)
-//   --force                                     also seasons that were scanned in the last 12 hours
+//   --force                                     also seasons that were scanned in the last 12 hours;
+//                                               with --stage=uic: also check the cards that have a UIC
 //   --refresh=3000                              how many details older than 30 days to read again
 //   --max-minutes=100                           start nothing new after this time; the next run continues
 import 'dotenv/config';
@@ -26,11 +27,13 @@ import { createSourceClient } from './sourceClient.js';
 import { runDetailStage } from './stages/details.js';
 import { runPlayerStage } from './stages/players.js';
 import { runSeasonStage } from './stages/seasons.js';
+import { runUicStage } from './stages/uic.js';
 import { failureMarkdown, hideDatabase, missingSettings, summarize, toMarkdown } from './summary.js';
 import { runSession } from './syncSession.js';
+import { createUicStore } from './uicStore.js';
 
 const REPORT_DIR = fileURLToPath(new URL('../../reports/sync/', import.meta.url));
-const STAGES = ['seasons', 'players', 'details'];
+const STAGES = ['seasons', 'players', 'uic', 'details'];
 const DETAILS_PER_LINE = 500;
 
 const { values } = parseArgs({
@@ -98,6 +101,20 @@ async function runStages(assertHeld, progress = () => {}) {
     console.log('Changed fields:', report.players.changedFields);
     if (report.players.pending.length) console.log(`Left for the next run: ${report.players.pending.join(', ')}`);
     if (report.players.aborted) console.log(`Stopped early: ${report.players.aborted}`);
+  }
+  if (wants('uic')) {
+    progress({ message: 'Reading UICs' });
+    report.uic = await runUicStage({
+      client,
+      store: createUicStore({ Card: PlayerEnrichment, assertHeld }),
+      dryRun,
+      all: values.stage === 'uic' && values.force,
+      shouldStop,
+      onSeason: ({ season, saved, corrected }) => console.log(`UIC of season ${season}: ${saved} new, ${corrected} corrected`),
+    });
+    console.log('\nUIC');
+    console.table(report.uic.totals);
+    if (report.uic.aborted) console.log(`Stopped early: ${report.uic.aborted}`);
   }
   if (wants('details')) {
     report.details = await runDetailStage({

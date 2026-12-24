@@ -15,7 +15,7 @@ function setup(reply, options = {}) {
     sleep: async (ms) => { time += ms; },
     fetch: async (input, init) => {
       const url = new URL(input);
-      const call = { url, headers: init.headers, at: time };
+      const call = { url, method: init.method, headers: init.headers, body: init.body, at: time };
       if (url.searchParams.get('rq') === 'araiwa') {
         tokens += 1;
         const headers = new Headers();
@@ -215,4 +215,42 @@ test('a failed token request does not block the next card', async () => {
   await assert.rejects(client.fetchCard('a'), /HTTP 500/);
   fail = false;
   assert.equal((await client.fetchCard('a')).db.uid, 'a');
+});
+
+const bootstrap = (value) => new Response(`window.X={"requestToken":"${value}"}`, { headers: { 'set-cookie': `squadmaker_rt=${value}; path=/` } });
+const searchResult = () => new Response('{"results":[{"uid":"a","uic":"pele","year":100,"ovr":97}]}');
+const isBootstrap = (url) => url.pathname === '/fco-squadmaker/api_bootstrap.php';
+
+test('searchCards posts the filters with the token of the search page', async () => {
+  const { client, calls } = setup((url) => (isBootstrap(url) ? bootstrap('abc1') : searchResult()));
+  const rows = await client.searchCards({ season: '100', ovr: [60, 70], height: [176, 180], pos: 'st' });
+  assert.deepEqual(rows, [{ uid: 'a', uic: 'pele', attrB: 100 }]);
+  await client.searchCards({ season: '100', ovr: [60, 60] });
+
+  assert.equal(calls.length, 3);
+  const [, first, second] = calls;
+  assert.equal(first.url.pathname, '/fco-squadmaker/api_search.php');
+  assert.equal(first.method, 'POST');
+  assert.equal(first.headers['X-Squadmaker-Token'], 'abc1');
+  assert.equal(first.headers.Cookie, 'squadmaker_rt=abc1');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(first.body)), {
+    season_ids: '100', servers: 'vn', min_ovr: '60', max_ovr: '70', min_height: '176', max_height: '180', positions: 'ST',
+  });
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(second.body)), {
+    season_ids: '100', servers: 'vn', min_ovr: '60', max_ovr: '60',
+  });
+});
+
+test('parallel searches share a token, a refused search gets a new one', async () => {
+  let tokens = 0;
+  const { client } = setup((url, _, { headers }) => {
+    if (isBootstrap(url)) {
+      tokens += 1;
+      return bootstrap(`abc${tokens}`);
+    }
+    return headers['X-Squadmaker-Token'] === 'abc1' ? status(403) : searchResult();
+  });
+  const results = await Promise.all([60, 61, 62].map((ovr) => client.searchCards({ season: '100', ovr: [ovr, ovr] })));
+  assert.deepEqual(results.map((rows) => rows.length), [1, 1, 1]);
+  assert.equal(tokens, 2);
 });
