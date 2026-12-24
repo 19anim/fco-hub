@@ -137,7 +137,7 @@ Mục tiêu dưới 3,5 KB mỗi thẻ. Đo trên 24.002 thẻ thật (2026-12-2
 
 | Mục | Thiết kế |
 |---|---|
-| `sync-players.yml` | Đã làm. 03:17 giờ Việt Nam mỗi ngày (`timezone: Asia/Ho_Chi_Minh`), và chạy tay theo từng bước hoặc `dry_run` |
+| `sync-players.yml` | Đã làm. 03:17 giờ Việt Nam mỗi ngày (viết theo UTC trong workflow: khi dùng `timezone`, không lượt nào theo lịch chạy trong đêm đầu), và chạy tay theo từng bước hoặc `dry_run` |
 | `sync-events.yml` | Đã làm. Quét sự kiện mỗi 2 giờ, có cài Chromium (không cache, theo khuyến nghị của Playwright). Cron cũ trong Render đã bỏ: chỉ chạy khi server không ngủ, và bước đọc ngày trong popup thể lệ luôn trả rỗng vì Render không có Chromium. Ghim `ubuntu-24.04` vì Playwright 1.60 chưa hỗ trợ bản mới hơn |
 | Chi phí | Repo public nên dùng runner chuẩn miễn phí |
 | Chạy trùng | `concurrency` không huỷ lượt đang chạy, cộng với khoá trong MongoDB có hạn 5 phút |
