@@ -6,7 +6,7 @@
 //   --refresh=3000                              how many details older than 30 days to read again
 //   --max-minutes=100                           start nothing new after this time; the next run continues
 import 'dotenv/config';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -26,6 +26,7 @@ import { createSourceClient } from './sourceClient.js';
 import { runDetailStage } from './stages/details.js';
 import { runPlayerStage } from './stages/players.js';
 import { runSeasonStage } from './stages/seasons.js';
+import { failureMarkdown, hideDatabase, missingSettings, summarize, toMarkdown } from './summary.js';
 import { runSession } from './syncSession.js';
 
 const REPORT_DIR = fileURLToPath(new URL('../../reports/sync/', import.meta.url));
@@ -54,7 +55,7 @@ function printSeason({ season, problems, result }) {
     [result.inserts.length, 'new'], [result.updates.length, 'changed'], [result.missing.length, 'missing'],
   ].filter(([count]) => count).map(([count, label]) => `${count} ${label}`).join(', ');
   console.log(result ? `${season}: ${result.cards} cards${changes ? ` (${changes})` : ''}` : `${season}: NOT WRITTEN`);
-  problems.forEach((problem) => console.log(`  ! ${problem}`));
+  problems.forEach((problem) => console.log(`  ! ${hideDatabase(problem)}`));
 }
 
 function printDetails({ queued, left, failed }) {
@@ -75,7 +76,7 @@ async function runStages(assertHeld) {
       report.seasons = await runSeasonStage({ client, store, dryRun });
     } catch (error) {
       // The card list can still be updated with the seasons that are already known.
-      report.seasons = { problems: [error.message] };
+      report.seasons = { problems: [hideDatabase(error.message)] };
     }
     console.log('Seasons', JSON.stringify(report.seasons, null, 2));
   }
@@ -114,29 +115,17 @@ async function runStages(assertHeld) {
   return report;
 }
 
-function summarize({ seasons, players, details, seconds }) {
-  const errors = [seasons?.problems, players?.problems, players?.aborted, details?.aborted].flat().filter(Boolean);
-  const { cards = 0, added = 0, changed = 0, rejected = 0, hidden = 0 } = players?.totals || {};
-  const { saved = 0, failed = 0, left = 0 } = details?.totals || {};
-  const parts = [
-    players && `${cards} cards checked: ${added} new, ${changed} changed, ${hidden} hidden, ${players.pending.length} seasons left`,
-    details && `${saved} details read, ${failed} failed, ${left} left`,
-  ].filter(Boolean);
-  return {
-    ok: !errors.length,
-    errors,
-    processed: cards + saved + failed,
-    inserted: added,
-    updated: changed + saved,
-    failed: rejected + failed,
-    message: `${parts.join('; ') || 'Seasons updated'} (${seconds}s)`,
-  };
+// GitHub shows this file on the page of the run.
+async function writeRunPage(markdown) {
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
 }
 
 async function main() {
   if (values.stage && !STAGES.includes(values.stage)) throw new Error(`Unknown stage: ${values.stage}`);
   if (!(Number(values['max-minutes']) > 0)) throw new Error('--max-minutes must be a positive number');
   if (!(Number(values.refresh) >= 0)) throw new Error('--refresh must be a number');
+  const missing = missingSettings(process.env, { uploads: wants('seasons') && !dryRun });
+  if (missing.length) throw new Error(`Missing settings: ${missing.join(', ')}`);
   process.once('SIGINT', () => {
     interrupted = true;
     console.log('Stopping after the current step. Press Ctrl+C again to stop now.');
@@ -144,7 +133,7 @@ async function main() {
 
   // No automatic index or collection creation: a dry run must not change anything.
   await mongoose.connect(process.env.MONGODB_URI, { autoIndex: false, autoCreate: false });
-  console.log(`Database: ${mongoose.connection.host}/${mongoose.connection.name}${dryRun ? ' (dry run)' : ''}`);
+  console.log(`Database: ${hideDatabase(mongoose.connection.host)}/${mongoose.connection.name}${dryRun ? ' (dry run)' : ''}`);
   let report;
   try {
     if (dryRun) {
@@ -163,6 +152,7 @@ async function main() {
   const file = path.join(REPORT_DIR, `${dryRun ? 'dry-run' : 'run'}-${report.startedAt.toISOString().replace(/[:.]/g, '-')}.json`);
   await writeFile(file, JSON.stringify(report, null, 2));
 
+  await writeRunPage(toMarkdown(report));
   const { ok, errors, message } = summarize(report);
   console.log(`\n${message}\nRequests: ${report.source.requests}, retries: ${report.source.retries}\nReport: ${file}`);
   if (dryRun) console.log('Dry run: nothing was written.');
@@ -172,7 +162,8 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`Sync failed: ${error.message}`);
+main().catch(async (error) => {
+  console.error(`Sync failed: ${hideDatabase(error.message)}`);
+  await writeRunPage(failureMarkdown(error));
   process.exitCode = 1;
 });
