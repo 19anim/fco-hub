@@ -82,7 +82,8 @@ export function createSourceClient({
         headers: { 'User-Agent': USER_AGENT, Referer: `${BASE_URL}/fo4db`, ...headers },
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!response.ok) {
+      const notChanged = response.status === 304 && 'If-None-Match' in headers;
+      if (!response.ok && !notChanged) {
         throw new HttpError(response.status, url, (Number(response.headers.get('retry-after')) || 0) * 1000);
       }
       const result = await read(response);
@@ -118,13 +119,13 @@ export function createSourceClient({
     return token;
   }
 
-  async function request(path, { read, withToken = false }) {
+  async function request(path, { read, withToken = false, extraHeaders = {} }) {
     const url = new URL(path, BASE_URL).href;
     for (let attempt = 1; ; attempt += 1) {
       let used = null;
       try {
         assertAvailable();
-        const headers = {};
+        const headers = { ...extraHeaders };
         if (withToken) {
           used = await getToken();
           Object.assign(headers, { 'X-Requested-With': 'XMLHttpRequest', 'X-ARAIWA': used.value, Cookie: used.cookie });
@@ -147,6 +148,14 @@ export function createSourceClient({
     fetchText: (path) => request(path, { read: (response) => response.text() }),
 
     fetchImage: (path) => request(path, { read: async (response) => Buffer.from(await response.arrayBuffer()) }),
+
+    // Skips the download when the source says that the image with this etag is still current.
+    fetchImageIfChanged: (path, etag) => request(path, {
+      extraHeaders: etag ? { 'If-None-Match': etag } : {},
+      read: async (response) => (response.status === 304
+        ? { changed: false }
+        : { changed: true, buffer: Buffer.from(await response.arrayBuffer()), etag: response.headers.get('etag') || '' }),
+    }),
 
     // Returns at most 100 raw rows; the source offers no paging, so callers must narrow the filters.
     listCards({ season, ovr, height, pos }) {

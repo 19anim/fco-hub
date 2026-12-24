@@ -72,15 +72,20 @@ const declaration = (body, property) =>
   normalizeText(body.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1]);
 
 export function parseSpriteSheet(css, cssUrl) {
-  const image = css.match(/\.badged(?:ss)?\s*\{[^}]*?url\(\s*["']?([^"')]+)["']?\s*\)/);
   const positions = new Map();
-  for (const [, code, body] of css.matchAll(/\.badged(?:ss)?\.y(\d+)\s*\{([^}]*)\}/g)) {
+  let badgeClass = '';
+  for (const [, className, code, body] of css.matchAll(/\.(badged(?:ss)?)\.y(\d+)\s*\{([^}]*)\}/g)) {
     const position = declaration(body, 'background-position');
     const size = declaration(body, 'background-size');
-    if (position && size) positions.set(code, { position, size });
+    if (!position || !size) continue;
+    positions.set(code, { position, size });
+    badgeClass = className;
   }
-  if (!image || !positions.size) return null;
-  return { imageUrl: new URL(image[1], cssUrl).href, positions };
+  if (!positions.size) return null;
+
+  // Only the plain rule of the same class: other rules use similar names for other images.
+  const image = css.match(new RegExp(`(?:^|[}/])\\s*\\.${badgeClass}\\s*\\{[^}]*?url\\(\\s*["']?([^"')]+)`));
+  return image && { imageUrl: new URL(image[1].trim(), cssUrl).href, positions };
 }
 
 export function parsePngSize(buffer) {

@@ -1,5 +1,6 @@
 import { cleanName, statColor } from '../helpers.js';
 import { getCardThemeForPlayer } from '../cardThemes.js';
+import { getSeasonSprite } from '../seasonSprites.js';
 import { useAssets } from '../assets/AssetProvider.jsx';
 import { normalizeUpgradeLevel } from '../upgradeHelpers.js';
 import LevelBadge from './LevelBadge.jsx';
@@ -34,6 +35,7 @@ export function FcoPlayerCard({
 }) {
   const { getAssetUrl } = useAssets();
   const theme = themeProp || getCardThemeForPlayer(player, getAssetUrl);
+  const seasonSprite = player ? getSeasonSprite(player.season, getAssetUrl) : null;
   const rawGrade = Math.trunc(Number(grade ?? player?.upgradeLevel));
   const safeGrade = rawGrade === 0 ? 0 : normalizeUpgradeLevel(grade ?? player?.upgradeLevel);
   const displayedOvr = ovr ?? player?.ovr ?? 0;
@@ -122,7 +124,17 @@ export function FcoPlayerCard({
 
       <span className="card-player-name fc-name-area">
         <span className="fc-name">
-          <i className={`badged y${theme.themeId}`} aria-hidden="true" />
+          {seasonSprite && (
+            <i
+              className="fc-season-badge"
+              aria-hidden="true"
+              style={{
+                backgroundImage: `url(${seasonSprite.spriteUrl})`,
+                backgroundPosition: seasonSprite.backgroundPosition,
+                backgroundSize: seasonSprite.backgroundSize,
+              }}
+            />
+          )}
           <span>{playerName}</span>
         </span>
         <span className="card-flags fc-flags">

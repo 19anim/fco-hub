@@ -12,7 +12,7 @@ const assetVersionSchema = new mongoose.Schema(
     bytes: { type: Number, required: true, min: 0 },
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser', default: null },
     uploadedAt: { type: Date, required: true, default: Date.now },
-    source: { type: String, enum: ['migration', 'admin'], required: true },
+    source: { type: String, enum: ['migration', 'admin', 'sync'], required: true },
   },
   { _id: false }
 );

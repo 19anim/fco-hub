@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSeasonSprite } from './seasonSprites.js';
+import { getSeasonSprite, registerSeasonSprites, resolveSeasonSprite } from './seasonSprites.js';
 
 describe('resolveSeasonSprite', () => {
+  it('prefers the image that was stored together with the position', () => {
+    const sprite = {
+      spriteUrl: 'https://fifaaddict.com/ffaddv2/img/b447c38.png',
+      imageUrl: 'https://cdn.test/sheet.png',
+      backgroundPosition: '5% 10%',
+      backgroundSize: '1800% 1200%',
+    };
+    expect(resolveSeasonSprite(sprite, () => 'https://cdn.test/other-grid.png').spriteUrl).toBe('https://cdn.test/sheet.png');
+
+    registerSeasonSprites([{ seasonId: '881', seasonSprite: sprite }]);
+    expect(getSeasonSprite('881', () => null)).toMatchObject({ spriteUrl: 'https://cdn.test/sheet.png', backgroundPosition: '5% 10%' });
+  });
+
   it('uses the local FIFAAddict sprite when the asset map has no Cloudinary URL', () => {
     const sprite = {
       spriteUrl: 'https://vn.fifaaddict.com/ffaddv2/img/f14371f.png',

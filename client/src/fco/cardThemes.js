@@ -46,11 +46,14 @@ export function getCardThemeForPlayer(playerOrSeason, assetMapOrLookup) {
   const seasonCode = normalizeSeasonCode(playerOrSeason);
   if (!seasonCode) return getFallbackTheme('');
 
-  const theme = CARD_THEMES[seasonCode];
+  // Seasons added later are not in the registry; their background is stored under the numeric season code.
+  const isNewSeason = !CARD_THEMES[seasonCode] && /^\d+$/.test(seasonCode);
+  const theme = isNewSeason ? {} : CARD_THEMES[seasonCode];
   if (!theme) return getFallbackTheme(seasonCode);
 
   const themeId = normalizeThemeId(theme.themeId || seasonCode);
   const backgroundImage = resolveAssetUrl(assetMapOrLookup, 'cardTheme', themeId);
+  if (isNewSeason && !backgroundImage) return getFallbackTheme(seasonCode);
 
   return {
     seasonCode,

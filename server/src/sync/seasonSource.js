@@ -19,8 +19,9 @@ async function findSheetInPage(client, html) {
 }
 
 async function checkSheet(client, seasons, sheet) {
-  const imageSize = sheet ? parsePngSize(await client.fetchImage(sheet.imageUrl)) : null;
-  return { sheet, imageSize, errors: validateSprites(seasons, sheet, imageSize) };
+  const image = sheet ? await client.fetchImage(sheet.imageUrl) : null;
+  const imageSize = image && parsePngSize(image);
+  return { sheet, image, imageSize, errors: validateSprites(seasons, sheet, imageSize) };
 }
 
 export async function loadSeasons(client) {

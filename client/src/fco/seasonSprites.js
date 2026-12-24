@@ -68,6 +68,8 @@ export function getSeasonVisual(code) {
 
 export function resolveSeasonSprite(sprite, assetMapOrLookup) {
   if (!sprite) return null;
+  // The sync job stores this image together with the position, so the two always fit.
+  if (sprite.imageUrl) return { ...sprite, spriteUrl: sprite.imageUrl };
 
   const asset = sprite.asset || normalizeSeasonSpriteAsset(sprite);
   if (!asset) return null;

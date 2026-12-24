@@ -70,7 +70,7 @@ test('embedded version metadata is required', async () => {
   }
 });
 
-test('version source is restricted to migration or admin', async () => {
+test('version source is restricted to migration, admin or sync', async () => {
   await assertInvalidField(validAsset({ versions: [validVersion({ source: 'api' })] }), 'versions.0.source');
 });
 

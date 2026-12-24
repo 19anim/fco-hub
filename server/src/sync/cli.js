@@ -1,13 +1,20 @@
-// npm run sync -- --dry-run [--seasons=live,24]
-// Only the dry run exists so far: it reads the source and the database and writes a report file.
+// npm run sync -- --dry-run [--seasons=live,24]   compare all cards with the database, write nothing
+// npm run sync -- --stage=seasons --dry-run       show what the season stage would change
+// npm run sync -- --stage=seasons                 update seasons, badge sprite and card backgrounds
 import 'dotenv/config';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { v2 as cloudinary } from 'cloudinary';
 import mongoose from 'mongoose';
+import { configureCloudinary } from '../config/cloudinary.js';
+import Asset from '../models/Asset.js';
+import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import { runDryRun } from './dryRun.js';
+import { createSeasonStore } from './seasonStore.js';
 import { createSourceClient } from './sourceClient.js';
+import { runSeasonStage } from './stages/seasons.js';
 
 const REPORT_DIR = fileURLToPath(new URL('../../reports/sync/', import.meta.url));
 
@@ -42,10 +49,30 @@ function printSummary({ totals, changedFields, seasons, problems, source }) {
   console.log(problems.length ? `\nProblems (${problems.length}):\n- ${problems.join('\n- ')}` : '\nNo problems found');
 }
 
-async function main() {
-  const { values } = parseArgs({ options: { 'dry-run': { type: 'boolean' }, seasons: { type: 'string', default: '' } } });
-  if (!values['dry-run']) throw new Error('Writing is not implemented yet. Run with --dry-run.');
+async function runSeasons(dryRun) {
+  if (!dryRun) configureCloudinary(cloudinary);
+  await mongoose.connect(process.env.MONGODB_URI, { autoIndex: false, autoCreate: false });
+  try {
+    const store = createSeasonStore({ Season: FifaAddictSeason, Asset, sdk: cloudinary });
+    const report = await runSeasonStage({ client: createSourceClient(), store, dryRun });
+    console.log(JSON.stringify(report, null, 2));
+    console.log(dryRun ? 'Dry run: nothing was written.' : 'Seasons are up to date.');
+  } finally {
+    await mongoose.disconnect();
+  }
+}
 
+async function main() {
+  const { values } = parseArgs({
+    options: { 'dry-run': { type: 'boolean', default: false }, stage: { type: 'string', default: '' }, seasons: { type: 'string', default: '' } },
+  });
+  if (values.stage && values.stage !== 'seasons') throw new Error(`Unknown stage: ${values.stage}`);
+  if (values.stage) return runSeasons(values['dry-run']);
+  if (!values['dry-run']) throw new Error('Writing cards is not implemented yet. Run with --dry-run or --stage=seasons.');
+  return compareAllCards(values.seasons);
+}
+
+async function compareAllCards(seasonFilter) {
   const startedAt = new Date();
   const stored = await readStored();
   console.log(`Stored: ${stored.storedSeasons.length} seasons, ${stored.storedCards.length} cards`);
@@ -53,7 +80,7 @@ async function main() {
   const report = await runDryRun({
     client: createSourceClient(),
     ...stored,
-    onlySeasons: values.seasons.split(',').map((value) => value.trim()).filter(Boolean),
+    onlySeasons: seasonFilter.split(',').map((value) => value.trim()).filter(Boolean),
     onSeason: ({ season, cards, stored: before, checked }) => console.log(`${season}: ${cards} cards (stored ${before})${checked ? '' : ' - NOT COMPLETE'}`),
   });
   const seconds = Math.round((Date.now() - startedAt) / 1000);

@@ -60,6 +60,7 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 
 - **Cầu thủ** (`/api/players`): cả danh sách lẫn chi tiết đều đọc `PlayerEnrichment` (nguồn FIFAAddict); trang chi tiết tự tải bù phần còn thiếu. `Player` là metadata từ Nexon.
 - **Pipeline dữ liệu** (`/api/enrichment/fifaaddict/*`, chạy tay ở Data Ops theo thứ tự): Scrape Seasons → Scrape Card Themes → Discover by Season → Bulk Detail → Backfill Club Career → Backfill UIC. Các endpoint `discover`, `discover-v2`, `discover-pids`, `discover-hybrid`, `sync*`, `resync` là luồng cũ, không có trên giao diện. Code chính: `services/fifaAddictSource.js`.
+- **Pipeline mới** (đang xây, `server/src/sync/`): `npm run sync -- --dry-run` quét mọi thẻ trên nguồn và so với database; `npm run sync -- --stage=seasons [--dry-run]` đồng bộ mùa, sprite và nền thẻ. Bỏ `--dry-run` là **ghi vào database trong `.env`** và tải ảnh lên Cloudinary. Thiết kế: `docs/superpowers/specs/2026-12-24-player-sync-pipeline-design.md`.
 - **Sự kiện** (`/api/events`): cron quét mỗi 30 phút (`fcoCrawler.js`, `eventScanSync.js`); sự kiện vắng mặt 2 lần quét liên tiếp sẽ bị ẩn.
 - **Cron Nexon**: 4 giờ sáng mỗi ngày, tắt khi `ENABLE_BACKGROUND_SYNC=false` (Render đang tắt).
 - **Team color** (`/api/team-colors/evaluate`): gọi FIFAAddict rồi lưu kết quả vào `TeamColorCatalog` và `TeamColorObservation`.

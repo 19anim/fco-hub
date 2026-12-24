@@ -115,3 +115,9 @@ test('parseListPayload accepts rows and an empty result, rejects anything else',
   assert.throws(() => parseListPayload('{"error":"denied"}'), { name: 'SourceFormatError' });
   assert.throws(() => parseListPayload('null'), { name: 'SourceFormatError' });
 });
+
+test('parseSpriteSheet takes the image of the class that has the positions', () => {
+  const css = `.badged{background-image:url(/other.png)}.menu .badgedss{background-image:url(/menu.png)}
+    .badgedss{background-image:url(/right.png)}.badgedss.y1{background-position:0 0;background-size:1800% 1200%}`;
+  assert.equal(parseSpriteSheet(css, 'https://site.test/a.css').imageUrl, 'https://site.test/right.png');
+});
