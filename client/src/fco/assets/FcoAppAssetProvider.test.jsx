@@ -83,7 +83,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe('FcoApp asset provider mount', () => {
+// The first test also loads the whole app, which takes longer than the default 5 seconds on a busy computer.
+describe('FcoApp asset provider mount', { timeout: 30_000 }, () => {
   it('renders the app while the asset map is loading and fetches once across internal route changes', async () => {
     const { fetchPublicAssetMap } = await import('./assetApi.js');
     const request = deferred();

@@ -7,6 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import AssetsPage from './AssetsPage.jsx';
 import AdminSidebar from '../../components/admin/AdminSidebar.jsx';
+import { AssetProvider } from '../../fco/assets/AssetProvider.jsx';
 import { API_BASE } from '../../config/api';
 import { createTestQueryClient } from '../../testUtils/queryClient.js';
 import { assetsFiltersInitialState, assetsIdentityInitialState, useAssetsViewStore } from '../../stores/assetsViewStore.js';
@@ -190,12 +191,17 @@ describe('adminAssetsService', () => {
 
 describe('Admin asset navigation', () => {
   it('shows the Assets nav item only when assets.view is allowed', async () => {
-    const allowed = await render(<MemoryRouter><AdminSidebar isOpen={false} onClose={() => {}} /></MemoryRouter>);
+    const sidebar = (
+      <AssetProvider loadAssetMap={() => Promise.resolve({ map: {}, updatedAt: null })}>
+        <MemoryRouter><AdminSidebar isOpen={false} onClose={() => {}} /></MemoryRouter>
+      </AssetProvider>
+    );
+    const allowed = await render(sidebar);
     expect(allowed.container.textContent).toContain('Assets');
     await allowed.unmount();
 
     globalThis.__adminAuthMock = { user: { role: 'manager', permissions: [] }, logout: vi.fn() };
-    const denied = await render(<MemoryRouter><AdminSidebar isOpen={false} onClose={() => {}} /></MemoryRouter>);
+    const denied = await render(sidebar);
     expect(denied.container.textContent).not.toContain('Assets');
     await denied.unmount();
   });
