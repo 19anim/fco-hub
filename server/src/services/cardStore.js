@@ -33,7 +33,8 @@ export function createCardStore({ Card, Trait, now = Date.now }) {
   async function rememberTraits(traits) {
     if (!traits.length) return;
     const known = await loadCatalog();
-    const changed = traits.filter((trait) => {
+    const unique = [...new Map(traits.map((trait) => [traitKey(trait), trait])).values()];
+    const changed = unique.filter((trait) => {
       const stored = known.get(traitKey(trait));
       return !stored || stored.description !== trait.description || stored.slug !== trait.slug;
     });
@@ -58,7 +59,14 @@ export function createCardStore({ Card, Trait, now = Date.now }) {
       await rememberTraits(traits);
       return Card.findOneAndUpdate(filter, update, { upsert, new: true, setDefaultsOnInsert: true }).lean();
     },
+
+    // The same for many known cards: [{ _id, payload }].
+    async saveCards(items) {
+      const updates = items.map(({ _id, payload }) => ({ _id, ...buildCardUpdate(payload) }));
+      await rememberTraits(updates.flatMap(({ traits }) => traits));
+      await Card.bulkWrite(updates.map(({ _id, update }) => ({ updateOne: { filter: { _id }, update } })), { ordered: false });
+    },
   };
 }
 
-export const { expandCards, saveCard } = createCardStore({ Card: PlayerEnrichment, Trait: FifaAddictTrait });
+export const { expandCards, saveCard, saveCards } = createCardStore({ Card: PlayerEnrichment, Trait: FifaAddictTrait });

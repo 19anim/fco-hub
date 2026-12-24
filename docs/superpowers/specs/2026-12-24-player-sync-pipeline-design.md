@@ -92,6 +92,21 @@ Ghi theo lô. So sánh nội dung để chỉ ghi thẻ thật sự đổi. OVR,
 
 Một yêu cầu lấy đủ chỉ số, trait, lịch sử CLB, thông tin cá nhân. Hàng đợi ưu tiên: thẻ vừa đổi chỉ số, thẻ chưa có chi tiết theo OVR giảm dần, thẻ cũ nhất. Thẻ lỗi được hẹn lại theo thời gian tăng dần.
 
+Đã làm trong `stages/details.js`, `detailStore.js` và `detailParser.js` (trang chi tiết tự tải bù cũng dùng `detailParser.js`):
+
+- Ghi theo lô 50 thẻ. Thẻ ghi xong thì rời hàng đợi, nên lượt sau tự làm tiếp mà không cần lưu vị trí.
+- Lô nào quá nửa thẻ không đọc được, thiếu cùng một trường cơ bản, hoặc sắp mất trait, CLB, giải đấu thì cả lượt dừng và lô đó không được ghi.
+- Thẻ lỗi hẹn lại sau 1, 2, 4... tối đa 30 ngày (`detailFailures`, `detailRetryAt`).
+- Mỗi lượt đọc lại tối đa 3.000 chi tiết cũ hơn 30 ngày (`--refresh`).
+- Không ghi OVR, vị trí, CLB, chân thuận và kỹ thuật: các trường này lấy từ danh sách.
+
+Các điểm của nguồn cần nhớ:
+
+- Mỗi token chỉ xem được 2 thẻ, sau đó trả 401; danh sách thì không giới hạn. Trang của họ cũng xin token mới khi gặp 401. Vì vậy mỗi thẻ tốn 1,5 yêu cầu.
+- Token được tính từ tham số `t`: hai yêu cầu trùng `t` nhận cùng một token, nên `t` phải luôn khác nhau.
+- `attr` và `postlist` là giá trị hiện tại. `all_statchange` là tổng thay đổi gần đây, không phải điểm cộng cho từng chỉ số; code cũ cộng nhầm nên có thẻ hiện tốc độ 179 thay vì 55.
+- OVR ở danh sách luôn cao hơn OVR ở chi tiết đúng 3.
+
 ### Bước 4: UIC
 
 Chỉ thẻ còn thiếu, ghép theo tên và ngày sinh như hiện nay. Cần cho team color.

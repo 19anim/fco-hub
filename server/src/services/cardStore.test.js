@@ -92,3 +92,21 @@ test('saveCard writes new trait texts, and only once', async () => {
   assert.equal(calls.updates[0].options.upsert, true);
   assert.equal(calls.updates[1].options.upsert, false);
 });
+
+test('saveCards writes many cards at once, trait texts first', async () => {
+  const { calls, ...models } = fakeModels();
+  const order = [];
+  models.Trait.bulkWrite = async (operations) => { order.push('traits'); calls.traitWrites.push(...operations); };
+  models.Card.bulkWrite = async (operations, options) => { order.push('cards'); calls.updates.push({ operations, options }); };
+  const payload = { nation: 'Spain', detailStale: null, traitsDescription: [TRAIT] };
+
+  await createCardStore(models).saveCards([{ _id: 1, payload }, { _id: 2, payload }]);
+
+  assert.deepEqual(order, ['traits', 'cards']);
+  assert.equal(calls.traitWrites.length, 1);
+  const { operations, options } = calls.updates[0];
+  assert.deepEqual(options, { ordered: false });
+  assert.deepEqual(operations.map((item) => item.updateOne.filter), [{ _id: 1 }, { _id: 2 }]);
+  assert.deepEqual(operations[0].updateOne.update.$set, { nation: 'Spain', hiddenTraits: ['Lãnh đạo'], traitIds: ['10'] });
+  assert.ok('detailStale' in operations[0].updateOne.update.$unset);
+});
