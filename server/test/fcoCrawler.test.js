@@ -201,7 +201,7 @@ test('date ranges ignore related-news content after the article body', () => {
     Trở lại từ ngày 01.07- 05.07 Sự kiện Nạp tích lũy FC/MC...
   `;
 
-  const ranges = crawler.getDateRanges(text);
+  const ranges = crawler.getDateRanges(text, new Date('2026-07-02T00:00:00.000Z'));
 
   assert.deepEqual(ranges.map((range) => range.label), [
     '09.06.2026 - 12.06.2026',

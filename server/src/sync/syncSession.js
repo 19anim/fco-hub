@@ -45,16 +45,16 @@ export async function acquireLock({ Lock, name = JOB, now = Date.now, heartbeatM
 }
 
 // `work` returns { message, processed, inserted, updated, failed, errors }; `failed` marks the run as failed.
-export async function runSession({ Lock, Run }, work) {
-  const lock = await acquireLock({ Lock });
+export async function runSession({ Lock, Run, job = JOB }, work) {
+  const lock = await acquireLock({ Lock, name: job });
   let run;
   try {
     // We hold the lock, so any other run that still says "running" was killed.
     await Run.updateMany(
-      { source: JOB, status: 'running' },
+      { source: job, status: 'running' },
       { $set: { status: 'failed', finishedAt: new Date(), message: 'Stopped before it finished' } }
     );
-    run = await Run.create({ source: JOB, status: 'running', message: 'Sync started' });
+    run = await Run.create({ source: job, status: 'running', message: 'Sync started' });
     const { ok, errors = [], ...summary } = await work(lock);
     await Run.updateOne({ _id: run._id }, {
       $set: { ...summary, status: ok ? 'success' : 'failed', finishedAt: new Date(), errors: errors.slice(0, MAX_ERRORS) },

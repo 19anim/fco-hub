@@ -1,6 +1,7 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { chromium } from 'playwright';
+import { vietnamDay } from './eventScanSync.js';
 
 const OFFICIAL_ROOT = 'fconline.garena.vn';
 
@@ -69,8 +70,16 @@ const ACCEPT_PATTERNS = [
   'qua',
 ];
 
+const NO_DATES = { dateLabel: 'No public end date found', status: 'Unknown', sortDate: new Date('2099-12-31') };
+const ATTEMPTS = 3;
+const MAX_DAYS_AHEAD = 60;
+
 class FCOCrawler {
   constructor() {
+    this.unread = []; // list pages and articles that could not be read in the last scan
+    this.problems = [];
+    this.browser = null;
+    this.retryDelayMs = 1000;
     this.httpClient = axios.create({
       timeout: 24000,
       headers: {
@@ -80,17 +89,30 @@ class FCOCrawler {
     });
   }
 
-  async getEvents(today = new Date()) {
+  async getEvents(now = new Date()) {
+    this.unread = [];
+    this.problems = [];
+    try {
+      return await this.scan(vietnamDay(now));
+    } finally {
+      await this.closeBrowser();
+    }
+  }
+
+  async scan(today) {
     const articleUrls = new Set();
+    const launchDates = new Map();
 
     // Crawl category pages to get article URLs
     for (const page of CATEGORY_PAGES) {
       try {
         const html = await this.getString(page);
         const urls = this.getArticleUrlsFromCategory(html);
+        if (!urls.length) this.unread.push(page);
         urls.forEach((url) => articleUrls.add(url));
       } catch (error) {
         console.error(`Error crawling ${page}:`, error.message);
+        this.unread.push(page);
       }
     }
 
@@ -100,7 +122,11 @@ class FCOCrawler {
     for (const articleUrl of articleUrls) {
       try {
         const html = await this.getString(articleUrl);
-        if (!html) continue;
+        if (html === null) continue; // removed by Garena, although the list still links to it
+        if (!html) {
+          this.unread.push(articleUrl);
+          continue;
+        }
 
         const title = this.getPageTitle(html, articleUrl);
         const foundUrls = this.getOfficialUrlsFromText(html);
@@ -111,8 +137,12 @@ class FCOCrawler {
           continue;
         }
 
-        const articleRanges = this.getDateRanges(this.getArticleTimingText(readable));
-        const launchRanges = await this.getLaunchDateRanges(articleUrl, launchUrl);
+        const articleRanges = this.getDateRanges(this.getArticleTimingText(readable), today);
+        if (!launchDates.has(launchUrl)) {
+          launchDates.set(launchUrl, await this.getLaunchDateRanges(articleUrl, launchUrl, today));
+        }
+        const datesUnread = launchDates.get(launchUrl) === null;
+        const launchRanges = launchDates.get(launchUrl) || [];
         const ranges = this.isSubdomain(launchUrl) && launchRanges.length > 0
           ? launchRanges
           : articleRanges;
@@ -122,9 +152,8 @@ class FCOCrawler {
             title,
             sourceUrl: articleUrl,
             launchUrl,
-            dateLabel: 'No public end date found',
-            status: 'Unknown',
-            sortDate: new Date('2099-12-31'),
+            ...NO_DATES,
+            ...(datesUnread ? { datesUnread } : {}),
             isSubdomain: this.isSubdomain(launchUrl),
             isNewsPage: this.isNewsPage(launchUrl),
           });
@@ -132,11 +161,7 @@ class FCOCrawler {
         }
 
         for (const range of ranges) {
-          const todayDate = new Date(today).setHours(0, 0, 0, 0);
-          const startDate = new Date(range.start).setHours(0, 0, 0, 0);
-          const endDate = new Date(range.end).setHours(0, 0, 0, 0);
-
-          if (todayDate < startDate || todayDate > endDate) {
+          if (today < range.start || today > range.end) {
             continue;
           }
 
@@ -155,19 +180,28 @@ class FCOCrawler {
         }
       } catch (error) {
         console.error(`Error processing ${articleUrl}:`, error.message);
+        this.unread.push(articleUrl);
       }
     }
 
     return this.deduplicate(results);
   }
 
+  // Returns '' when the page could not be read, and null when it no longer exists.
   async getString(url) {
     if (!this.isOfficialUrl(url)) return '';
-    try {
-      const response = await this.httpClient.get(url);
-      return response.data;
-    } catch (error) {
-      return '';
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const response = await this.httpClient.get(url);
+        return response.data;
+      } catch (error) {
+        const final = error.response && error.response.status < 500;
+        if (final || attempt >= ATTEMPTS) {
+          console.warn(`Could not read ${url}: ${error.message}`);
+          return [404, 410].includes(error.response?.status) ? null : '';
+        }
+        await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs * attempt));
+      }
     }
   }
 
@@ -207,9 +241,8 @@ class FCOCrawler {
     if (!value) return null;
     
     let clean = value.trim().replace(/["',)\]}\.;]+$/, '');
-    if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
-      clean = `https://${clean}`;
-    }
+    // Articles link to the same event with http and https.
+    clean = `https://${clean.replace(/^https?:\/\//i, '')}`;
 
     try {
       const url = new URL(clean);
@@ -259,19 +292,21 @@ class FCOCrawler {
     }
   }
 
-  async getLaunchDateRanges(articleUrl, launchUrl) {
+  // Returns null when the page could not be read, and [] when it was read but shows no dates.
+  async getLaunchDateRanges(articleUrl, launchUrl, today) {
     if (!launchUrl || launchUrl === articleUrl || !this.isOfficialUrl(launchUrl)) {
       return [];
     }
 
     const html = await this.getString(launchUrl);
-    if (!html) return [];
+    if (!html) return null;
 
-    const staticRanges = this.getDateRanges(this.getGuidanceModalText(html));
+    const staticRanges = this.getDateRanges(this.getGuidanceModalText(html), today);
     if (staticRanges.length > 0) return this.getPreferredEventRanges(staticRanges);
 
     const renderedText = await this.getRenderedGuidanceText(launchUrl);
-    return this.getPreferredEventRanges(this.getDateRanges(renderedText));
+    if (renderedText === null) return null;
+    return this.getPreferredEventRanges(this.getDateRanges(renderedText, today));
   }
 
   getPreferredEventRanges(ranges) {
@@ -284,29 +319,53 @@ class FCOCrawler {
     })[0]];
   }
 
-  async getRenderedGuidanceText(url) {
-    let browser;
-    try {
-      browser = await chromium.launch({ headless: true });
-      const page = await browser.newPage();
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
-      await page.waitForTimeout(1000);
+  // One browser per scan. A machine without a browser is reported once.
+  openBrowser() {
+    this.browser ??= chromium.launch({ headless: true }).catch((error) => {
+      this.problems.push(`Could not open a browser: ${error.message.split('\n')[0]}`);
+      return null;
+    });
+    return this.browser;
+  }
 
+  async closeBrowser() {
+    const browser = await this.browser;
+    this.browser = null;
+    await browser?.close().catch(() => null);
+  }
+
+  // The text of an event page after its scripts ran; null when it could not be read.
+  async getRenderedGuidanceText(url) {
+    const browser = await this.openBrowser();
+    if (!browser) return null;
+
+    let page;
+    try {
+      page = await browser.newPage();
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+
+      // The scripts of the page need up to six seconds before they show anything.
       const guidance = page.getByText(/Hướng dẫn|Thể lệ/i).first();
+      await guidance.waitFor({ state: 'attached', timeout: 12000 }).catch(() => null);
       if (await guidance.count()) {
-        await guidance.click({ timeout: 3000 }).catch(() => null);
         await page.waitForTimeout(500);
+        // A welcome popup may cover the button; the event then goes straight to it.
+        await guidance.click({ timeout: 3000 }).catch(() => guidance.dispatchEvent('click').catch(() => null));
+        await page.waitForTimeout(1500);
       }
 
-      return await page.locator('body').innerText({ timeout: 5000 });
-    } catch {
-      return '';
+      const text = await page.locator('body').innerText({ timeout: 5000 });
+      if (!text.trim()) throw new Error('The page stayed empty');
+      return text;
+    } catch (error) {
+      console.warn(`Could not open ${url}: ${error.message.split('\n')[0]}`);
+      return null;
     } finally {
-      await browser?.close().catch(() => null);
+      await page?.close().catch(() => null);
     }
   }
 
-  getDateRanges(text) {
+  getDateRanges(text, today = vietnamDay()) {
     if (!text) return [];
 
     const normalized = this.removeArticleTrailingContent(this.removeDiacritics(text));
@@ -322,18 +381,9 @@ class FCOCrawler {
     for (const pattern of patterns) {
       const matches = normalized.matchAll(pattern);
       for (const match of matches) {
-        const fallbackYear = this.getYearFromDateText(`${match[1]} ${match[2]}`);
-        const start = this.convertFcoDate(match[1], fallbackYear);
-        const end = this.convertFcoDate(match[2], fallbackYear);
-
-        if (!start || !end) continue;
-
-        let startDate = new Date(start);
-        let endDate = new Date(end);
-
-        if (endDate < startDate) {
-          endDate.setFullYear(endDate.getFullYear() + 1);
-        }
+        const dates = this.resolveRange(match[1], match[2], today);
+        if (!dates) continue;
+        const [startDate, endDate] = dates;
 
         const key = `${startDate.toISOString().split('T')[0]}-${endDate.toISOString().split('T')[0]}`;
         if (!seen.has(key)) {
@@ -350,31 +400,28 @@ class FCOCrawler {
     return ranges;
   }
 
-  convertFcoDate(raw, fallbackYear) {
-    const match = raw.match(/(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?/);
-    if (!match) return null;
+  // Dates are UTC midnight, so that every machine stores the same value.
+  // A year that is not written follows from the other date. Without any year it is the latest one
+  // that fits: an article never appears long before its event starts.
+  resolveRange(rawStart, rawEnd, today) {
+    const [start, end] = [rawStart, rawEnd].map((raw) => {
+      const [day, month, year] = raw.split(/[./-]/).map(Number);
+      return { day, month, year: year < 100 ? year + 2000 : year };
+    });
+    if ([start, end].some(({ day, month }) => day < 1 || day > 31 || month < 1 || month > 12)) return null;
 
-    const day = parseInt(match[1], 10);
-    const month = parseInt(match[2], 10);
-    let year = fallbackYear;
-
-    if (match[3]) {
-      year = parseInt(match[3], 10);
-      if (year < 100) {
-        year += 2000;
-      }
+    const at = ({ day, month }, year) => new Date(Date.UTC(year, month - 1, day));
+    const crossesNewYear = at(end, 2000) < at(start, 2000) ? 1 : 0;
+    let startYear = start.year || (end.year && end.year - crossesNewYear);
+    if (!startYear) {
+      const latestStart = today.getTime() + MAX_DAYS_AHEAD * 24 * 60 * 60 * 1000;
+      startYear = today.getUTCFullYear() + 1;
+      while (at(start, startYear) > latestStart) startYear -= 1;
     }
-
-    try {
-      return new Date(year, month - 1, day);
-    } catch {
-      return null;
-    }
-  }
-
-  getYearFromDateText(text) {
-    const match = text.match(/\d{1,2}[./-]\d{1,2}[./-](\d{4})/);
-    return match ? parseInt(match[1], 10) : new Date().getFullYear();
+    let endYear = end.year || startYear + crossesNewYear;
+    // A wrong year in the article, for example 25.12.2026 - 05.01.2026.
+    if (at(end, endYear) < at(start, startYear)) endYear = startYear + crossesNewYear;
+    return [at(start, startYear), at(end, endYear)];
   }
 
   removeArticleTrailingContent(text) {
@@ -543,10 +590,7 @@ class FCOCrawler {
   }
 
   formatDate(date) {
-    const d = new Date(date);
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
+    const [year, month, day] = date.toISOString().slice(0, 10).split('-');
     return `${day}.${month}.${year}`;
   }
 }

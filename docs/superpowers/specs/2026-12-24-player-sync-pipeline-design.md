@@ -130,7 +130,7 @@ Mục tiêu dưới 3,5 KB mỗi thẻ. Đo trên 24.002 thẻ thật (2026-12-2
 | Mục | Thiết kế |
 |---|---|
 | `sync-players.yml` | Đã làm. 03:17 giờ Việt Nam mỗi ngày (`timezone: Asia/Ho_Chi_Minh`), và chạy tay theo từng bước hoặc `dry_run` |
-| `sync-events.yml` | Chưa làm. Quét sự kiện mỗi 2 giờ, có cài và cache Chromium. Cron hiện tại nằm trong Render: chỉ chạy khi server không ngủ, và bước đọc ngày trong popup thể lệ luôn trả rỗng vì Render không có Chromium |
+| `sync-events.yml` | Đã làm. Quét sự kiện mỗi 2 giờ, có cài Chromium (không cache, theo khuyến nghị của Playwright). Cron cũ trong Render đã bỏ: chỉ chạy khi server không ngủ, và bước đọc ngày trong popup thể lệ luôn trả rỗng vì Render không có Chromium. Ghim `ubuntu-24.04` vì Playwright 1.60 chưa hỗ trợ bản mới hơn |
 | Chi phí | Repo public nên dùng runner chuẩn miễn phí |
 | Chạy trùng | `concurrency` không huỷ lượt đang chạy, cộng với khoá trong MongoDB có hạn 5 phút |
 | Giới hạn thời gian | Pipeline tự dừng gọn ở phút 100 và lưu tiến độ; Actions cắt ở phút 120. Lượt sau chạy tiếp |
@@ -171,7 +171,7 @@ Web server không chạy crawl nữa. Nút "Đồng bộ ngay" gọi `workflow_d
 | Backfill UIC | Thành bước 4 |
 | Sync Nexon | Xoá; tên mùa lấy từ FIFAAddict |
 | `discover`, `discover-v2`, `discover-pids`, `discover-hybrid`, `scrape-playwright`, `sync`, `sync-all`, `sync-full`, `resync` | Xoá |
-| Cron sự kiện trong web server | Chuyển sang `sync-events.yml`, giữ nguyên logic đọc sự kiện; lỗi mở trình duyệt phải được ghi log thay vì bị nuốt. `POST /api/events/scan` chuyển thành gọi workflow này |
+| Cron sự kiện trong web server | Đã chuyển sang `sync-events.yml`; lỗi mở trình duyệt được báo thay vì bị nuốt. Sửa kèm: năm của khoảng ngày qua Tết Dương lịch, ngày cũ còn sót khi sự kiện mở lại, sự kiện bị ẩn khi quét thiếu trang. `POST /api/events/scan` chuyển thành gọi workflow này |
 
 Giữ `GET /api/enrichment/fifaaddict/seasons` vì trang Monetization đang dùng. Giữ hành vi của team color, danh sách đội theo giải, và tải bù khi mở trang chi tiết; riêng tải bù chỉ áp dụng cho thẻ chưa từng có chi tiết (hiện 2.451 thẻ không có trait bị tải lại mỗi lượt xem).
 

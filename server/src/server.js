@@ -23,12 +23,9 @@ import teamColorEvaluationRoutes from './routes/teamColorEvaluation.routes.js';
 import publicAssetsRoutes from './routes/publicAssets.routes.js';
 import adminAssetsRoutes from './routes/adminAssets.routes.js';
 import squadShareRoutes from './routes/squadShare.routes.js';
-import FCOCrawler from './services/fcoCrawler.js';
-import { syncScannedEvents } from './services/eventScanSync.js';
 import { syncNexonPlayers } from './services/nexonMetadata.js';
 import { bootstrapOwner } from './services/adminBootstrap.js';
 import { seedPlacements } from './services/seedPlacements.js';
-import Event from './models/Event.js';
 
 // Load environment variables
 dotenv.config();
@@ -110,33 +107,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Auto-scan events every 30 minutes
-const crawler = new FCOCrawler();
-cron.schedule('*/30 * * * *', async () => {
-  try {
-    console.log('[CRON] Starting automatic event scan...');
-    
-    const scannedEvents = await crawler.getEvents();
-    const result = await syncScannedEvents(Event, scannedEvents);
-
-    // Mark expired events
-    const now = new Date();
-    await Event.updateMany(
-      {
-        endDate: { $lt: now },
-        status: 'Active',
-      },
-      {
-        $set: { status: 'Expired' },
-      }
-    );
-
-    console.log(`[CRON] Scan completed: ${result.total} total, ${result.active} active`);
-  } catch (error) {
-    console.error('[CRON] Error during automatic scan:', error);
-  }
-});
-
+// Events are scanned by .github/workflows/sync-events.yml: this server has no browser to read their dates.
 if (process.env.ENABLE_BACKGROUND_SYNC !== 'false') {
   cron.schedule(process.env.NEXON_METADATA_SYNC_CRON || '0 4 * * *', async () => {
     try {
@@ -180,7 +151,6 @@ const server = app.listen(PORT, () => {
   console.log(`🚀 FCO Hub Server running on port ${PORT}`);
   console.log(`📊 Environment: ${process.env.NODE_ENV}`);
   console.log(`🔗 API: http://localhost:${PORT}/api`);
-  console.log(`⏰ Auto-scan: Every 30 minutes`);
 });
 
 server.on('error', (error) => {
