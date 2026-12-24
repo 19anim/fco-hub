@@ -5,7 +5,7 @@ import { toSeasonSprite } from '../services/seasonSprite.js';
 import { getNexonSeasons } from '../services/nexonMetadata.js';
 import { ensureCardDetail, fetchTeamsByLeague } from '../services/liveSource.js';
 import { expandCards } from '../services/cardStore.js';
-import { hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
+import { escapeRegex, hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
 
 function addNumberRange(query, field, min, max) {
   if (!min && !max) return;
@@ -118,45 +118,25 @@ function toEnrichmentOnlyPlayer(enrichment) {
   };
 }
 
-async function getRelatedSeasons(enrichment) {
-  const related = [];
+// The other cards of the same player, and the card itself.
+export async function findCardsOfPlayer(Card, card) {
+  const find = (query) => Card.find({ source: 'fifaaddict-vn', ...query })
+    .sort({ seasonCode: -1, overall: -1 })
+    .limit(100)
+    .lean();
+  if (card.uic) return find({ uic: card.uic });
 
-  const name = enrichment?.displayNameVi || enrichment?.displayNameEn;
-  if (name) {
-    const enrichmentRows = await PlayerEnrichment.find({
-      source: 'fifaaddict-vn',
-      $or: [
-        { displayNameVi: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
-        { displayNameEn: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
-      ],
-    })
-      .sort({ seasonCode: -1, overall: -1 })
-      .limit(60)
-      .lean();
+  // A new card has no UIC until the next nightly sync. Short names like "R. Keane" belong to several
+  // players, so the birth date decides where it is known.
+  const name = new RegExp(`^${escapeRegex(card.displayNameVi)}$`, 'i');
+  const birthDate = (row) => normalizeMetaText(row.birthDateText || '').toLowerCase();
+  const own = birthDate(card);
+  return (await find({ displayNameVi: name })).filter((row) => !own || !birthDate(row) || birthDate(row) === own);
+}
 
-    // Abbreviated names like "R. Keane" collide across distinct players (e.g. Roy Keane vs
-    // Robbie Keane). Disambiguate by birthDateText rather than fullNameVi — fullNameVi is
-    // scraped inconsistently across sync runs (sometimes the short name, sometimes the legal
-    // full name) so an exact-string match silently drops real siblings of the same player.
-    const targetBirthDate = normalizeMetaText(enrichment?.birthDateText || '').toLowerCase();
-    const filteredRows = targetBirthDate
-      ? enrichmentRows.filter((row) => {
-        const rowBirthDate = normalizeMetaText(row.birthDateText || '').toLowerCase();
-        return !rowBirthDate || rowBirthDate === targetBirthDate;
-      })
-      : enrichmentRows;
-
-    related.push(...(await expandCards(filteredRows)).map(toEnrichmentOnlyPlayer));
-  }
-
-  const seen = new Set();
-  return related
-    .filter((item) => {
-      const key = String(item.spid || item.enrichment?.sourceUid || item._id);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
+async function getRelatedSeasons(card) {
+  const cards = await expandCards(await findCardsOfPlayer(PlayerEnrichment, card));
+  return cards.map(toEnrichmentOnlyPlayer)
     .sort((a, b) => Number(b.seasonId || 0) - Number(a.seasonId || 0) || (b.overall || 0) - (a.overall || 0));
 }
 
