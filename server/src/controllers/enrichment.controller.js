@@ -126,7 +126,7 @@ export const getEnrichmentStatus = async (req, res) => {
 };
 
 // POST /api/enrichment/fifaaddict/bulk-detail
-// Scrape detailedStats + group stats for all enrichments missing rawDescription
+// Fetch the detail of every card that never had one
 // Body: { batchSize?: number, delayMs?: number, limit?: number }
 export const bulkScrapeDetailEnrichment = async (req, res) => {
   try {

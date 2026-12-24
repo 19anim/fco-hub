@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import PlayerEnrichment from '../src/models/PlayerEnrichment.js';
+import { expandCard } from '../src/services/cardFormat.js';
 import { buildSearchKey } from '../src/services/searchText.js';
 import { fetchHtml, extractFullNameFromHtml } from '../src/services/fifaAddictSource.js';
 
@@ -26,7 +27,7 @@ let failed = 0;
 const startedAt = Date.now();
 
 async function processRow(row, index) {
-  const html = await fetchHtml(row.sourceUrl);
+  const html = await fetchHtml(expandCard(row).sourceUrl);
   const fullNameVi = extractFullNameFromHtml(html);
 
   if (fullNameVi && fullNameVi !== row.fullNameVi) {

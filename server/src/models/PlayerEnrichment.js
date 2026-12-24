@@ -1,113 +1,76 @@
 import mongoose from 'mongoose';
 
-const statSchema = new mongoose.Schema(
-  {
-    key: String,
-    labelVi: String,
-    value: Number,
-  },
-  { _id: false }
-);
+// Cards are stored in the compact form of `services/cardFormat.js`; write them with `saveCard` and
+// read them with `expandCards` (services/cardStore.js). No field has a default: an unknown value is
+// left out instead of taking space on every card. Links, labels and trait texts are rebuilt on read.
+const list = (type) => ({ type: [type], default: undefined });
 
-const dataQualitySchema = new mongoose.Schema(
-  {
-    hasDetail: { type: Boolean, default: false },
-    hasImage: { type: Boolean, default: false },
-    hasStats: { type: Boolean, default: false },
-    hasTraits: { type: Boolean, default: false },
-    score: { type: Number, default: 0 },
-    warnings: [{ type: String }],
-  },
-  { _id: false }
-);
+// Fields of the previous format. Only here so that updates can remove them from old cards.
+const LEGACY_FIELDS = [
+  'ovrByPosition', 'stats', 'keyStats', 'detailedStats', 'positionRatings', 'traitsDescription',
+  'rawDescription', 'raw', 'dataQuality',
+];
 
 const playerEnrichmentSchema = new mongoose.Schema(
   {
     source: { type: String, default: 'fifaaddict-vn', index: true },
     sourceUid: { type: String, required: true },
-    sourceUrl: { type: String, required: true },
-    uic: { type: String, trim: true, default: '', index: true },
+    sourceUrl: { type: String }, // only when it is not the standard link
+    imageUrl: { type: String, trim: true }, // only when it is not the standard link
+    uic: { type: String, trim: true, index: true },
 
     displayNameVi: { type: String, required: true, trim: true, index: true },
-    displayNameEn: { type: String, trim: true, default: '' },
-    fullNameVi: { type: String, trim: true, default: '' },
-    searchKey: { type: String, trim: true, default: '', index: true },
+    displayNameEn: { type: String, trim: true }, // only when it differs from displayNameVi
+    fullNameVi: { type: String, trim: true },
+    searchKey: { type: String, trim: true, index: true },
 
-    seasonCode: { type: String, trim: true, default: '' },
-    seasonName: { type: String, trim: true, default: '' },
-    seasonImg: { type: String, trim: true, default: '' },
-    imageUrl: { type: String, trim: true, default: '' },
+    seasonCode: { type: String, trim: true },
+    seasonName: { type: String, trim: true },
+    seasonImg: { type: String, trim: true },
 
-    positions: [{ position: String, overall: Number }],
-    bestPosition: { type: String, trim: true, default: '' },
-    ovrByPosition: { type: Map, of: Number, default: {} },
-    overall: { type: Number, default: null },
-    pace: { type: Number, default: null },
-    shooting: { type: Number, default: null },
-    passing: { type: Number, default: null },
-    dribbling: { type: Number, default: null },
-    defending: { type: Number, default: null },
-    physical: { type: Number, default: null },
+    positions: list({ _id: false, position: String, overall: Number }),
+    bestPosition: { type: String, trim: true },
+    overall: { type: Number },
+    pace: { type: Number },
+    shooting: { type: Number },
+    passing: { type: Number },
+    dribbling: { type: Number },
+    defending: { type: Number },
+    physical: { type: Number },
 
-    salary: { type: Number, default: null },
-    fp: { type: Number, default: null },
-    price: { type: Number, default: null },
-    priceText: { type: String, default: '' },
+    salary: { type: Number },
+    fp: { type: Number }, // only when it differs from salary
+    price: { type: Number },
+    priceText: { type: String },
 
-    stats: [statSchema],
-    keyStats: [statSchema],
-    detailedStats: [statSchema],
-    hiddenTraits: [{ type: String }],
-    traitsDescription: [
-      {
-        name: String,
-        description: String,
-        id: String,
-        slug: String,
-        iconUrl: String,
-      },
-    ],
+    attributes: { type: mongoose.Schema.Types.Mixed }, // { sprintspeed: 101, ... }
+    ratings: { type: mongoose.Schema.Types.Mixed }, // OVR per position group: { ST: 100, 'L/RW': 104 }
+    bestRatings: list(String), // position groups the source recommends
+    hiddenTraits: list(String), // trait names, used by the trait filter
+    traitIds: list(String), // same order as hiddenTraits; texts are in FifaAddictTrait
+    clubCareer: list({ _id: false, team: String, teamId: String, season: String }),
 
-    // OVR cho từng vị trí (từ FIFAAddict postlist)
-    positionRatings: [
-      {
-        code: String,
-        label: String,
-        value: Number,
-        recommended: Boolean,
-      },
-    ],
-    // Lịch sử khoác áo câu lạc bộ
-    clubCareer: [
-      {
-        team: String,
-        teamId: String,
-        season: String,
-      },
-    ],
+    club: { type: String },
+    nation: { type: String },
+    league: { type: String },
+    teamColor: list(String),
 
-    club: { type: String, default: '' },
-    nation: { type: String, default: '' },
-    league: { type: String, default: '' },
-    teamColor: [{ type: String }],
+    heightCm: { type: Number },
+    weightKg: { type: Number },
+    birthDateText: { type: String },
+    age: { type: Number },
+    preferredFoot: { type: String },
+    weakFoot: { type: Number },
+    skillMoves: { type: Number },
+    reputation: { type: String },
+    workRateAttack: { type: String },
+    workRateDefense: { type: String },
 
-    heightCm: { type: Number, default: null },
-    weightKg: { type: Number, default: null },
-    birthDateText: { type: String, default: '' },
-    age: { type: Number, default: null },
-    preferredFoot: { type: String, default: '' },
-    weakFoot: { type: Number, default: null },
-    skillMoves: { type: Number, default: null },
-    reputation: { type: String, default: '' },
-    workRateAttack: { type: String, default: '' },
-    workRateDefense: { type: String, default: '' },
-
-    rawDescription: { type: String, default: '' },
-    raw: { type: mongoose.Schema.Types.Mixed },
-    parseWarnings: [{ type: String }],
-    dataQuality: { type: dataQualitySchema, default: () => ({}) },
-    lastDetailSyncedAt: { type: Date },
+    parseWarnings: list(String),
+    lastDetailSyncedAt: { type: Date }, // missing until the detail was fetched once
     syncedAt: { type: Date, default: Date.now, index: true },
+
+    ...Object.fromEntries(LEGACY_FIELDS.map((field) => [field, { type: mongoose.Schema.Types.Mixed }])),
   },
   { timestamps: true }
 );

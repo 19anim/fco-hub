@@ -6,6 +6,7 @@ import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import { toSeasonSprite } from '../services/seasonSprite.js';
 import { getNexonMetadata, syncNexonPlayers, isNexonSyncRunning } from '../services/nexonMetadata.js';
 import { enrichSinglePlayer, ensureEnrichmentDetail, fetchFifaAddictTeamsByLeague } from '../services/fifaAddictSource.js';
+import { expandCards } from '../services/cardStore.js';
 import { hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
 
 async function attachEnrichment(players) {
@@ -23,11 +24,13 @@ async function attachEnrichment(players) {
     }
   }
 
-  return list.map((player) => {
+  const cards = await expandCards(list.map((player) => aliasBySpid.get(player.spid)?.enrichmentId || null));
+
+  return list.map((player, index) => {
     const alias = aliasBySpid.get(player.spid);
     return {
       ...player,
-      enrichment: alias?.enrichmentId || null,
+      enrichment: cards[index],
       enrichmentMatch: alias ? {
         confidence: alias.confidence,
         reason: alias.reason,
@@ -111,8 +114,8 @@ export function buildEnrichmentSearchQuery(search, seasonId, filters = {}) {
   addNumberRange(query, 'overall', filters.minOverall, filters.maxOverall);
   addNumberRange(query, 'price', filters.minPrice, filters.maxPrice);
   addNumberRange(query, 'salary', filters.minSalary, filters.maxSalary);
-  addNumberRange(query, 'height', filters.minHeight, filters.maxHeight);
-  addNumberRange(query, 'weight', filters.minWeight, filters.maxWeight);
+  addNumberRange(query, 'heightCm', filters.minHeight, filters.maxHeight);
+  addNumberRange(query, 'weightKg', filters.minWeight, filters.maxWeight);
   for (const field of ['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical']) {
     const min = filters[`min${field[0].toUpperCase()}${field.slice(1)}`];
     const max = filters[`max${field[0].toUpperCase()}${field.slice(1)}`];
@@ -184,7 +187,7 @@ async function getRelatedSeasons({ player, enrichment }) {
       })
       : enrichmentRows;
 
-    related.push(...filteredRows.map(toEnrichmentOnlyPlayer));
+    related.push(...(await expandCards(filteredRows)).map(toEnrichmentOnlyPlayer));
   }
 
   const seen = new Set();
@@ -289,7 +292,7 @@ export const getPlayers = async (req, res) => {
     ]);
 
     // Build response — simplified, no more Player/Alias joins
-    const data = enrichmentRows.map(e => ({
+    const data = (await expandCards(enrichmentRows)).map(e => ({
       _id: String(e._id),
       enrichment: e,
       // Compatibility fields for frontend if needed
@@ -362,8 +365,8 @@ export const getPlayerMeta = async (req, res) => {
         {
           $addFields: {
             seasonSort: { $convert: { input: '$seasonCode', to: 'int', onError: 0, onNull: 0 } },
-            hasSeasonName: { $cond: [{ $in: ['$seasonName', ['', null]] }, 0, 1] },
-            hasSeasonImg: { $cond: [{ $in: ['$seasonImg', ['', null]] }, 0, 1] },
+            hasSeasonName: { $cond: [{ $eq: [{ $ifNull: ['$seasonName', ''] }, ''] }, 0, 1] },
+            hasSeasonImg: { $cond: [{ $eq: [{ $ifNull: ['$seasonImg', ''] }, ''] }, 0, 1] },
           },
         },
         { $sort: { seasonSort: -1, hasSeasonName: -1, hasSeasonImg: -1 } },
@@ -528,10 +531,11 @@ export const getPlayerDetail = async (req, res) => {
     // Self-healing: fetch missing detail on demand
     try {
       const updated = await ensureEnrichmentDetail(enrichment);
-      if (updated) enrichment = typeof updated.toObject === 'function' ? updated.toObject() : updated;
+      if (updated) enrichment = updated;
     } catch (detailError) {
       // Serve cached data if live fetch fails
     }
+    [enrichment] = await expandCards([enrichment]);
 
     res.json({
       success: true,

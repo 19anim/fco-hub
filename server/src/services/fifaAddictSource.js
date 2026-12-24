@@ -6,6 +6,8 @@ import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import SyncRun from '../models/SyncRun.js';
 import { buildSearchKey } from './searchText.js';
+import { ATTRIBUTE_DEFS, compactClubCareer } from './cardFormat.js';
+import { expandCards, saveCard } from './cardStore.js';
 import { getNexonMetadata } from './nexonMetadata.js';
 import {
   buildSearchVariants,
@@ -211,30 +213,6 @@ function deriveGroupStats(stats) {
     if (values.length) result[group.key] = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
   }
   return result;
-}
-
-function buildDataQuality(payload, extraWarnings = []) {
-  const warnings = [...extraWarnings];
-  if (!payload.imageUrl) warnings.push('missing-image');
-  if (!payload.rawDescription) warnings.push('missing-description');
-  if (!payload.keyStats?.length && !payload.detailedStats?.length) warnings.push('missing-stats');
-  if (!payload.hiddenTraits?.length) warnings.push('missing-traits');
-
-  const checks = [
-    Boolean(payload.rawDescription),
-    Boolean(payload.imageUrl),
-    Boolean(payload.keyStats?.length || payload.detailedStats?.length),
-    Boolean(payload.hiddenTraits?.length),
-  ];
-
-  return {
-    hasDetail: checks[0],
-    hasImage: checks[1],
-    hasStats: checks[2],
-    hasTraits: checks[3],
-    score: Math.round((checks.filter(Boolean).length / checks.length) * 100),
-    warnings: [...new Set(warnings)],
-  };
 }
 
 function parseTraits($) {
@@ -685,47 +663,10 @@ async function fetchSeasonPage(seasonValue, spos = null, retry = 0) {
 
 // FIFAAddict stores each attribute as a direct property on the player db object,
 // keyed by these canonical names (the "ovr" attribute order from their JS bundle).
-const ATTR_DEFS = [
-  { key: 'sprintspeed', labelVi: 'Tốc độ' },
-  { key: 'acceleration', labelVi: 'Tăng tốc' },
-  { key: 'finishing', labelVi: 'Dứt điểm' },
-  { key: 'shotpower', labelVi: 'Lực sút' },
-  { key: 'longshots', labelVi: 'Sút xa' },
-  { key: 'positioning', labelVi: 'Chọn vị trí' },
-  { key: 'volleys', labelVi: 'Vô-lê' },
-  { key: 'penalties', labelVi: 'Penalty' },
-  { key: 'shortpassing', labelVi: 'Chuyền ngắn' },
-  { key: 'vision', labelVi: 'Tầm nhìn' },
-  { key: 'crossing', labelVi: 'Tạt bóng' },
-  { key: 'longpassing', labelVi: 'Chuyền dài' },
-  { key: 'freekickaccuracy', labelVi: 'Đá phạt' },
-  { key: 'curve', labelVi: 'Sút xoáy' },
-  { key: 'dribbling', labelVi: 'Rê bóng' },
-  { key: 'ballcontrol', labelVi: 'Giữ bóng' },
-  { key: 'agility', labelVi: 'Khéo léo' },
-  { key: 'balance', labelVi: 'Thăng bằng' },
-  { key: 'reactions', labelVi: 'Phản ứng' },
-  { key: 'marking', labelVi: 'Kèm người' },
-  { key: 'standingtackle', labelVi: 'Lấy bóng' },
-  { key: 'interceptions', labelVi: 'Cắt bóng' },
-  { key: 'headingaccuracy', labelVi: 'Đánh đầu' },
-  { key: 'slidingtackle', labelVi: 'Xoạc bóng' },
-  { key: 'strength', labelVi: 'Sức mạnh' },
-  { key: 'stamina', labelVi: 'Thể lực' },
-  { key: 'aggression', labelVi: 'Quyết đoán' },
-  { key: 'jumping', labelVi: 'Nhảy' },
-  { key: 'composure', labelVi: 'Bình tĩnh' },
-  { key: 'gkdiving', labelVi: 'TM đổ người' },
-  { key: 'gkhandling', labelVi: 'TM bắt bóng' },
-  { key: 'gkkicking', labelVi: 'TM phát bóng' },
-  { key: 'gkreflexes', labelVi: 'TM phản xạ' },
-  { key: 'gkpositioning', labelVi: 'TM chọn vị trí' },
-];
-
 // Top-level `attr` object: { sprintspeed: { name, value }, ... } (all 34 attrs)
 function extractDetailedStatsFromJson(attr, boost = 0) {
   if (!attr || typeof attr !== 'object') return [];
-  return ATTR_DEFS
+  return ATTRIBUTE_DEFS
     .map(({ key, labelVi }) => {
       const node = attr[key];
       const baseValue = node && typeof node === 'object' ? Number(node.value) : Number(node);
@@ -858,7 +799,6 @@ function apiRowToEnrichment(row) {
     raw: row,
     syncedAt: new Date(),
   };
-  payload.dataQuality = buildDataQuality(payload);
   return payload;
 }
 
@@ -919,7 +859,6 @@ function detailPayloadToEnrichment(payload, sourceUid) {
   if (db.nation_name) detailUpdate.nation = db.nation_name;
   if (db.team_name) detailUpdate.club = db.team_name;
 
-  detailUpdate.dataQuality = buildDataQuality(detailUpdate, detailUpdate.parseWarnings);
   return detailUpdate;
 }
 
@@ -944,14 +883,9 @@ async function upsertEnrichmentRow(payload) {
   const withSeasonMeta = await applySeasonMeta(payload);
   const merged = {
     ...withSeasonMeta,
-    dataQuality: withSeasonMeta.dataQuality || buildDataQuality(withSeasonMeta),
     searchKey: buildSearchKey(withSeasonMeta.displayNameVi, withSeasonMeta.displayNameEn, withSeasonMeta.fullNameVi),
   };
-  return PlayerEnrichment.findOneAndUpdate(
-    { source: 'fifaaddict-vn', sourceUid: merged.sourceUid },
-    { $set: merged },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+  return saveCard({ source: 'fifaaddict-vn', sourceUid: merged.sourceUid }, merged, { upsert: true });
 }
 
 async function upsertAlias({ enrichment, player, confidence, reason }) {
@@ -1118,10 +1052,8 @@ export async function debugFetchPlayerJson(sourceUid) {
 export async function ensureEnrichmentDetail(enrichmentDoc, { force = false } = {}) {
   if (!enrichmentDoc?.sourceUid) return enrichmentDoc;
 
-  // Already has valid stats AND has traits data?
-  const hasValidStats = (enrichmentDoc.detailedStats || []).some((s) => s.value > 0);
-  const hasTraits = Array.isArray(enrichmentDoc.hiddenTraits) && enrichmentDoc.hiddenTraits.length > 0;
-  if (hasValidStats && hasTraits && !force) return enrichmentDoc;
+  // Many cards have no traits at all, so a missing trait does not mean the detail is missing.
+  if (enrichmentDoc.lastDetailSyncedAt && !force) return enrichmentDoc;
 
   // Fetch via protected JSON API (real stats live here, HTML only has zeros)
   const payload = await fetchPlayerJson(enrichmentDoc.sourceUid);
@@ -1180,9 +1112,7 @@ export async function ensureEnrichmentDetail(enrichmentDoc, { force = false } = 
   if (db.nation_name && !enrichmentDoc.nation) update.nation = db.nation_name;
   if (db.team_name && !enrichmentDoc.club) update.club = db.team_name;
 
-  update.dataQuality = buildDataQuality({ ...enrichmentDoc, ...update }, []);
-
-  return PlayerEnrichment.findByIdAndUpdate(enrichmentDoc._id, { $set: update }, { new: true });
+  return saveCard({ _id: enrichmentDoc._id }, update);
 }
 
 // ── Full discovery: page through the list API, upsert every player ──────────
@@ -1424,18 +1354,13 @@ async function upsertEnrichment(row) {
     overall: row.overall ?? detail.overall,
     keyStats: detail.keyStats.length ? detail.keyStats : row.keyStats,
     detailedStats: detail.detailedStats,
-    lastDetailSyncedAt: new Date(),
+    ...(detail.detailedStats.length ? { lastDetailSyncedAt: new Date() } : {}),
     syncedAt: new Date(),
     parseWarnings: detail.rawDescription ? [] : ['missing-meta-description'],
   };
-  payload.dataQuality = buildDataQuality(payload, payload.parseWarnings);
   payload.searchKey = buildSearchKey(payload.displayNameVi, payload.displayNameEn, payload.fullNameVi);
 
-  const enrichment = await PlayerEnrichment.findOneAndUpdate(
-    { source: 'fifaaddict-vn', sourceUid: row.sourceUid },
-    { $set: payload },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+  const enrichment = await saveCard({ source: 'fifaaddict-vn', sourceUid: row.sourceUid }, payload, { upsert: true });
 
   const alias = await findAliasCandidate(payload);
   if (alias) {
@@ -1510,18 +1435,20 @@ export async function syncFifaAddict({ limit = DEFAULT_LIMIT, delayMs = DEFAULT_
 export async function resyncFifaAddictRecord({ enrichmentId, playerId, force = true } = {}) {
   let enrichment = null;
   if (enrichmentId) {
-    enrichment = await PlayerEnrichment.findById(enrichmentId);
+    enrichment = await PlayerEnrichment.findById(enrichmentId).lean();
   } else if (playerId) {
     const player = await Player.findById(playerId).lean();
     if (!player) throw new Error('Player not found.');
     const alias = await PlayerAlias.findOne({ spid: player.spid, status: { $in: ['matched', 'candidate'] } })
       .sort({ confidence: -1 })
-      .populate('enrichmentId');
+      .populate('enrichmentId')
+      .lean();
     enrichment = alias?.enrichmentId || await enrichSinglePlayer(player);
   }
 
   if (!enrichment) throw new Error('Enrichment record not found.');
-  return ensureEnrichmentDetail(enrichment, { force });
+  const [card] = await expandCards([await ensureEnrichmentDetail(enrichment, { force })]);
+  return card;
 }
 
 let bulkDetailRunning = false;
@@ -1594,13 +1521,14 @@ export function buildClubCareerBackfillGroups(records = []) {
 
 export function buildClubCareerFanoutOperations(reference, records = [], clubCareer = []) {
   if (!Array.isArray(clubCareer) || !clubCareer.length) return [];
+  const career = compactClubCareer(clubCareer);
 
   return records
     .filter((record) => hasCompatibleClubCareerIdentity(reference, record))
     .map((record) => ({
       updateOne: {
         filter: { _id: record._id },
-        update: { $set: { clubCareer } },
+        update: { $set: { clubCareer: career } },
       },
     }));
 }
@@ -1635,7 +1563,7 @@ export function isBulkDetailRunning() {
   return bulkDetailRunning;
 }
 
-// Scrape detailedStats + group stats for all enrichments missing rawDescription
+// Fetch the detail of every card that never had one
 export async function bulkScrapeDetails({
   batchSize = 50,
   delayMs = DEFAULT_DELAY_MS,
@@ -1643,17 +1571,11 @@ export async function bulkScrapeDetails({
 } = {}) {
   if (bulkDetailRunning) throw new Error('Bulk detail scrape already running.');
 
-  // Target records missing valid detailed stats OR missing hiddenTraits.
+  // Target cards whose detail was never fetched.
   const query = {
     source: 'fifaaddict-vn',
     sourceUid: { $exists: true, $ne: '' },
-    $or: [
-      { detailedStats: { $size: 0 } },
-      { detailedStats: { $exists: false } },
-      { 'detailedStats.value': { $not: { $gt: 0 } } },
-      { hiddenTraits: { $size: 0 } },
-      { hiddenTraits: { $exists: false } },
-    ],
+    lastDetailSyncedAt: null,
   };
   const total = await PlayerEnrichment.countDocuments(query);
   const cap = limit > 0 ? Math.min(limit, total) : total;
@@ -1682,12 +1604,12 @@ export async function bulkScrapeDetails({
           if (processed + failed >= cap) break;
           try {
             const updated = await ensureEnrichmentDetail(doc);
-            const statCount = (updated?.detailedStats || []).filter(s => s.value > 0).length;
-            console.log(`[OK] ${doc.displayNameVi} (${statCount} chỉ số) -> ${doc.sourceUrl}`);
+            const statCount = Object.keys(updated?.attributes || {}).length;
+            console.log(`[OK] ${doc.displayNameVi} (${statCount} chỉ số) -> ${doc.sourceUid}`);
             processed += 1;
           } catch (err) {
             failed += 1;
-            console.error(`[FAIL] ${doc.displayNameVi} -> ${doc.sourceUrl} : ${err.message}`);
+            console.error(`[FAIL] ${doc.displayNameVi} -> ${doc.sourceUid} : ${err.message}`);
             if (errors.length < 50) errors.push(`${doc.displayNameVi}: ${err.message}`);
           }
           if (delayMs > 0) await sleep(delayMs);
@@ -1887,7 +1809,7 @@ export async function backfillClubCareer({
   const cap = resolveClubCareerBackfillCap({ limit, total });
   const snapshot = cap > 0
     ? await PlayerEnrichment.find(query)
-      .select('sourceUid sourceUrl displayNameVi displayNameEn fullNameVi nation birthDateText club league clubCareer')
+      .select('sourceUid displayNameVi displayNameEn fullNameVi nation birthDateText club league clubCareer')
       .limit(cap)
       .lean()
     : [];
@@ -1929,7 +1851,7 @@ export async function backfillClubCareer({
             console.log(`[OK] clubCareer ${group.key} fetched ${clubCareer.length}, applied ${operations.length}`);
           } catch (err) {
             failed += 1;
-            console.error(`[FAIL] clubCareer ${group.key} -> ${doc.sourceUrl} : ${err.message}`);
+            console.error(`[FAIL] clubCareer ${group.key} -> ${doc.sourceUid} : ${err.message}`);
             if (errors.length < 50) errors.push(`${group.key}: ${err.message}`);
           }
           if (delayMs > 0) await sleep(delayMs);
@@ -2289,15 +2211,15 @@ export async function getFifaAddictStatus() {
     SyncRun.findOne({ source: { $in: ['fifaaddict-vn', 'nexon-meta'] } }).sort({ createdAt: -1 }).lean(),
     PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn' }),
     PlayerAlias.countDocuments({ source: 'fifaaddict-vn', status: 'matched' }),
-    PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn', rawDescription: { $in: ['', null] } }),
-    PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn', imageUrl: { $in: ['', null] } }),
+    PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn', lastDetailSyncedAt: null }),
+    PlayerEnrichment.countDocuments({ source: 'fifaaddict-vn', imageUrl: '' }),
     PlayerAlias.countDocuments({ source: 'fifaaddict-vn', confidence: { $lt: 0.8 }, status: { $ne: 'rejected' } }),
     PlayerEnrichment.countDocuments({
       source: 'fifaaddict-vn',
       _id: { $nin: await PlayerAlias.find({ source: 'fifaaddict-vn', status: 'matched' }).distinct('enrichmentId') },
     }),
     PlayerEnrichment.find({ source: 'fifaaddict-vn', parseWarnings: { $exists: true, $ne: [] } })
-      .select('displayNameVi seasonName parseWarnings dataQuality sourceUrl syncedAt')
+      .select('displayNameVi seasonName parseWarnings syncedAt')
       .sort({ syncedAt: -1 })
       .limit(10)
       .lean(),
