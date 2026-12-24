@@ -1,8 +1,7 @@
 // Stage 1: season list, badge sprite and card backgrounds.
 import crypto from 'node:crypto';
-import { storedSeasonCode } from '../compare.js';
 import { parsePngSize } from '../parsers.js';
-import { loadSeasons } from '../seasonSource.js';
+import { loadSeasons, storedSeasonCode } from '../seasonSource.js';
 import { SourceUnavailableError } from '../sourceClient.js';
 import { validateSeasons } from '../validators.js';
 

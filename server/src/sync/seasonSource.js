@@ -24,6 +24,8 @@ async function checkSheet(client, seasons, sheet) {
   return { sheet, image, imageSize, errors: validateSprites(seasons, sheet, imageSize) };
 }
 
+export const storedSeasonCode = (season) => season.className?.match(/\by(\d+)\b/)?.[1] || '';
+
 export async function loadSeasons(client) {
   const html = await client.fetchText(SEASON_PAGE);
   const seasons = parseSeasonOptions(html).filter((season) => season.servers.includes('vn'));

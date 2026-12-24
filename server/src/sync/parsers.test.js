@@ -90,14 +90,14 @@ test('parsePrice reads suffixes and treats empty or zero as unknown', () => {
 const messi = {
   uid: 'nbwnlowrw', pos1: 'CAM', pos2: 'ST', pos3: 'RW', pos1val: 110, pos2val: 106, pos3val: 109,
   team_name: 'Inter Miami CF', name: ' L.  Messi ', pos: 'CAM', year: '519', year_short: '26PL',
-  skill_level: '4', pricekr: '4,580', attrA: 24, attrB: 110, attrC: 94,
+  skill_level: '4', pricekr: '4,580', attrA: 24, attrB: 110, attrC: 94, foot_pref: 'left', foot_left: 5, foot_right: '4',
 };
 
 test('parseCardRow maps a list row to card fields', () => {
   assert.deepEqual(parseCardRow(messi), {
     uid: 'nbwnlowrw', name: 'L. Messi', seasonCode: '519', seasonName: '26PL',
     positions: [{ position: 'CAM', overall: 110 }, { position: 'ST', overall: 106 }, { position: 'RW', overall: 109 }],
-    bestPosition: 'CAM', overall: 110, salary: 24, stamina: 94, skillMoves: 4,
+    bestPosition: 'CAM', overall: 110, salary: 24, stamina: 94, skillMoves: 4, preferredFoot: 'left', weakFoot: 4,
     price: 4580, priceText: '4,580', club: 'Inter Miami CF',
   });
 });

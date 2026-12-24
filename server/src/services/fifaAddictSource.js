@@ -8,6 +8,7 @@ import SyncRun from '../models/SyncRun.js';
 import { buildSearchKey } from './searchText.js';
 import { ATTRIBUTE_DEFS, compactClubCareer } from './cardFormat.js';
 import { expandCards, saveCard } from './cardStore.js';
+import { createSourceClient } from '../sync/sourceClient.js';
 import { getNexonMetadata } from './nexonMetadata.js';
 import {
   buildSearchVariants,
@@ -532,38 +533,9 @@ export async function fetchFifaAddictTeamsByLeague(league) {
   return [...new Set(parseFifaAddictTeamInfo(data))];
 }
 
-// Fetch player detail JSON via the protected fo4pid endpoint
-async function fetchPlayerJson(sourceUid, retry = 0) {
-  const token = await getAraiwaToken(retry > 0);
-  if (!token) throw new Error('Could not obtain X-ARAIWA token');
-
-  try {
-    const headers = {
-      'X-Requested-With': 'XMLHttpRequest',
-      'X-ARAIWA': token,
-      Referer: `${BASE_URL}/fo4db/pid${sourceUid}`,
-      'User-Agent': UA,
-    };
-    if (araiwaCookie) headers.Cookie = araiwaCookie;
-
-    const resp = await axios.get(`${BASE_URL}/api2?fo4pid=pid${sourceUid}&locale=vn`, {
-      timeout: 30000,
-      withCredentials: true,
-      headers,
-    });
-    if (!resp.data || typeof resp.data !== 'object') {
-      throw new Error('Empty JSON response (token/cookie may be stale)');
-    }
-    return resp.data;
-  } catch (error) {
-    const status = error.response?.status;
-    if ((status === 401 || status === 403 || error.message.includes('stale')) && retry < 2) {
-      await sleep(2000);
-      return fetchPlayerJson(sourceUid, retry + 1);
-    }
-    throw error;
-  }
-}
+// Visitors wait for this one, so it gives up early instead of retrying for minutes.
+const cardSource = createSourceClient({ maxAttempts: 2, timeoutMs: 15_000, maxConsecutiveErrors: Infinity });
+const fetchPlayerJson = (sourceUid) => cardSource.fetchCard(sourceUid);
 
 export async function fetchHtml(url) {
   try {
@@ -1053,7 +1025,7 @@ export async function ensureEnrichmentDetail(enrichmentDoc, { force = false } = 
   if (!enrichmentDoc?.sourceUid) return enrichmentDoc;
 
   // Many cards have no traits at all, so a missing trait does not mean the detail is missing.
-  if (enrichmentDoc.lastDetailSyncedAt && !force) return enrichmentDoc;
+  if (enrichmentDoc.lastDetailSyncedAt && !enrichmentDoc.detailStale && !force) return enrichmentDoc;
 
   // Fetch via protected JSON API (real stats live here, HTML only has zeros)
   const payload = await fetchPlayerJson(enrichmentDoc.sourceUid);
@@ -1082,6 +1054,7 @@ export async function ensureEnrichmentDetail(enrichmentDoc, { force = false } = 
     rawDescription,
     ...(fullNameVi ? { fullNameVi } : {}),
     parseWarnings: [],
+    detailStale: null,
     lastDetailSyncedAt: new Date(),
     syncedAt: new Date(),
   };

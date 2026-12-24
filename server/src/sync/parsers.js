@@ -93,13 +93,22 @@ export function parsePngSize(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
-export function parseListPayload(text) {
-  let payload;
+function parseJson(text, what) {
   try {
-    payload = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
-    throw new SourceFormatError(`Card list is not JSON: ${normalizeText(text).slice(0, 120)}`);
+    throw new SourceFormatError(`${what} is not JSON: ${normalizeText(text).slice(0, 120)}`);
   }
+}
+
+export function parseCardPayload(text) {
+  const payload = parseJson(text, 'Card detail');
+  if (!payload?.db || !payload.attr) throw new SourceFormatError(`Card detail has no "db" or "attr": ${normalizeText(text).slice(0, 120)}`);
+  return payload;
+}
+
+export function parseListPayload(text) {
+  const payload = parseJson(text, 'Card list');
   if (!Array.isArray(payload?.db)) {
     throw new SourceFormatError(`Card list has no "db" array: ${normalizeText(text).slice(0, 120)}`);
   }
@@ -122,6 +131,8 @@ export function parseCardRow(row) {
     salary: toNumber(row.attrA),
     stamina: toNumber(row.attrC),
     skillMoves: toNumber(row.skill_level),
+    preferredFoot: normalizeText(row.foot_pref),
+    weakFoot: Math.min(toNumber(row.foot_left) || 0, toNumber(row.foot_right) || 0) || null,
     ...parsePrice(row.pricekr),
     club: normalizeText(row.team_name),
   };
