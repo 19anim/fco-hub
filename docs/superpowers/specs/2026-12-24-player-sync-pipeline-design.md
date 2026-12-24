@@ -58,7 +58,7 @@ Dữ liệu phải qua kiểm tra **trước khi ghi**:
 - Mọi mã đều có toạ độ sprite; kích thước ảnh khớp với lưới khai báo trong CSS.
 - Dòng thẻ có `uid`, `year`, `attrA` (lương), `attrB` (OVR), và `year` đúng mùa đang quét.
 
-Nguồn chính lỗi thì thử dự phòng. Cả hai lỗi thì bước đó thất bại, dữ liệu cũ giữ nguyên, workflow báo đỏ và đính kèm HTML/CSS đã tải để sửa parser. Bước danh sách thẻ vẫn chạy với danh sách mùa đã biết.
+Nguồn chính lỗi thì thử dự phòng. Cả hai lỗi thì bước đó thất bại, dữ liệu cũ giữ nguyên, workflow báo đỏ. Không đính kèm HTML/CSS: trang nguồn vẫn mở được khi sửa parser. Bước danh sách thẻ vẫn chạy với danh sách mùa đã biết.
 
 ## Pipeline
 
@@ -129,13 +129,13 @@ Mục tiêu dưới 3,5 KB mỗi thẻ. Đo trên 24.002 thẻ thật (2026-12-2
 
 | Mục | Thiết kế |
 |---|---|
-| `sync-players.yml` | 03:17 giờ Việt Nam mỗi ngày (`17 20 * * *` UTC), và chạy tay |
-| `sync-events.yml` | Quét sự kiện mỗi 2 giờ, có cài và cache Chromium. Cron hiện tại nằm trong Render: chỉ chạy khi server không ngủ, và bước đọc ngày trong popup thể lệ luôn trả rỗng vì Render không có Chromium |
+| `sync-players.yml` | Đã làm. 03:17 giờ Việt Nam mỗi ngày (`timezone: Asia/Ho_Chi_Minh`), và chạy tay theo từng bước hoặc `dry_run` |
+| `sync-events.yml` | Chưa làm. Quét sự kiện mỗi 2 giờ, có cài và cache Chromium. Cron hiện tại nằm trong Render: chỉ chạy khi server không ngủ, và bước đọc ngày trong popup thể lệ luôn trả rỗng vì Render không có Chromium |
 | Chi phí | Repo public nên dùng runner chuẩn miễn phí |
 | Chạy trùng | `concurrency` không huỷ lượt đang chạy, cộng với khoá trong MongoDB có hạn 5 phút |
 | Giới hạn thời gian | Pipeline tự dừng gọn ở phút 100 và lưu tiến độ; Actions cắt ở phút 120. Lượt sau chạy tiếp |
 | Tốc độ gọi nguồn | 3 luồng, tối đa 4 yêu cầu/giây toàn cục. Gặp 403, 429, 5xx thì giảm còn 1 luồng và chờ tăng dần; 10 lỗi liên tiếp thì dừng |
-| Bảo mật | Quyền `contents: read`. Secrets chỉ cấp cho bước chạy sync, không chạy với pull request. Log của repo public ai cũng xem được nên không in URL kết nối hay token |
+| Bảo mật | Quyền `contents: read`. Secrets chỉ cấp cho bước chạy sync, không chạy với pull request. Log của repo public ai cũng xem được nên không in URL kết nối hay token: lỗi của driver chứa địa chỉ máy chủ, `hideDatabase` xoá trước khi in |
 | Cài đặt | `npm ci` có cache, không tải Chromium cho job cầu thủ |
 | Báo lỗi | Workflow thất bại thì GitHub gửi email; Data Ops cảnh báo khi dữ liệu quá 36 giờ |
 

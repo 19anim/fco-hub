@@ -1,0 +1,61 @@
+# Updates seasons, cards and card details from FIFAAddict every night.
+# Secrets: MONGODB_URI, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET.
+# The log is public: never print a secret or the database address.
+name: Sync players
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+      timezone: 'Asia/Ho_Chi_Minh'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: What to update
+        type: choice
+        default: all
+        options: [all, seasons, players, details]
+      dry_run:
+        description: Only report, write nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Never two at a time, and never stop one that is writing.
+concurrency:
+  group: sync-players
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    # The sync starts nothing new after 100 minutes; the next run continues.
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --omit=dev
+      - name: Sync
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          # Empty on a scheduled run.
+          STAGE: ${{ inputs.stage }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--max-minutes=100)
+          if [ -n "$STAGE" ] && [ "$STAGE" != all ]; then args+=("--stage=$STAGE"); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          node src/sync/cli.js "${args[@]}"
