@@ -1,8 +1,4 @@
 import Event from '../models/Event.js';
-import FCOCrawler from '../services/fcoCrawler.js';
-import { runEventScan } from '../services/eventScanSync.js';
-
-const crawler = new FCOCrawler();
 
 export function buildEventsQuery({ status, type }) {
   const query = {
@@ -38,30 +34,6 @@ export const getEvents = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error fetching events',
-      error: error.message,
-    });
-  }
-};
-
-// Scan and update events (manual trigger)
-export const scanEvents = async (req, res) => {
-  try {
-    console.log('Starting event scan...');
-    
-    const result = await runEventScan({ crawler, Event });
-
-    console.log(`Scan completed: ${result.total} total, ${result.active} active`);
-    
-    res.json({
-      success: true,
-      message: 'Events scan completed',
-      data: result,
-    });
-  } catch (error) {
-    console.error('Scan error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error scanning events',
       error: error.message,
     });
   }

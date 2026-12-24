@@ -115,6 +115,13 @@ export function parseListPayload(text) {
   return payload.db;
 }
 
+export function parseTeamPayload(text) {
+  const payload = parseJson(text, 'Team list');
+  if (!payload || typeof payload !== 'object') throw new SourceFormatError('Team list is not an object');
+  const names = Object.values(payload).map((team) => normalizeText(team?.text || team?.name));
+  return [...new Set(names)].filter((name) => name && name !== '▾ Đội');
+}
+
 // The search of the squad maker, the only place where the source tells which player a card shows (UIC).
 // It displays an OVR that is 3 lower than the one its filter, and the card list, use.
 export function parseSearchPayload(text, seasonCode) {

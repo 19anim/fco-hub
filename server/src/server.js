@@ -3,7 +3,6 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import session from 'express-session';
 import cookieParser from 'cookie-parser';
-import cron from 'node-cron';
 import { v2 as cloudinary } from 'cloudinary';
 import connectDB from './config/db.js';
 import { configureCloudinary } from './config/cloudinary.js';
@@ -24,7 +23,6 @@ import teamColorEvaluationRoutes from './routes/teamColorEvaluation.routes.js';
 import publicAssetsRoutes from './routes/publicAssets.routes.js';
 import adminAssetsRoutes from './routes/adminAssets.routes.js';
 import squadShareRoutes from './routes/squadShare.routes.js';
-import { syncNexonPlayers } from './services/nexonMetadata.js';
 import { bootstrapOwner } from './services/adminBootstrap.js';
 import { seedPlacements } from './services/seedPlacements.js';
 
@@ -108,26 +106,6 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
-
-// Events are scanned by .github/workflows/sync-events.yml: this server has no browser to read their dates.
-if (process.env.ENABLE_BACKGROUND_SYNC !== 'false') {
-  cron.schedule(process.env.NEXON_METADATA_SYNC_CRON || '0 4 * * *', async () => {
-    try {
-      console.log('[CRON] Starting Nexon metadata refresh...');
-      const result = await syncNexonPlayers({ limit: 90000 });
-      console.log(`[CRON] Nexon metadata refreshed: ${result.requested}/${result.totalAvailable}`);
-    } catch (error) {
-      console.error('[CRON] Nexon metadata refresh failed:', error.message);
-    }
-  });
-
-  // FIFAAddict enrichment refresh disabled: data is now crawled manually via
-  // the Data Ops pipeline (Scrape Seasons -> Scrape Card Themes -> Discover
-  // by Season -> Bulk Detail Hydrate -> Backfill Club Career -> Backfill UIC),
-  // which is properly VN-server-scoped. This cron used syncFifaAddict(),
-  // which only scraped the VN homepage leaderboard and duplicated/conflicted
-  // with that manual flow.
-}
 
 // Error handling middleware
 app.use((err, req, res, next) => {

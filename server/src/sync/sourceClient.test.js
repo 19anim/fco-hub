@@ -254,3 +254,15 @@ test('parallel searches share a token, a refused search gets a new one', async (
   assert.deepEqual(results.map((rows) => rows.length), [1, 1, 1]);
   assert.equal(tokens, 2);
 });
+
+test('fetchTeamColor posts the squad as JSON', async () => {
+  const { client, calls } = setup((url) => (isBootstrap(url) ? bootstrap('abc1') : new Response('{"ok":true}')));
+  const squad = { players: [{ slot_id: 's1', uid: 'a', uic: 'pele' }] };
+  assert.deepEqual(await client.fetchTeamColor(squad), { ok: true });
+  const { url, method, headers, body } = calls[1];
+  assert.equal(url.pathname, '/fco-squadmaker/api_team_color.php');
+  assert.equal(method, 'POST');
+  assert.match(headers['Content-Type'], /^application\/json/);
+  assert.equal(headers['X-Squadmaker-Token'], 'abc1');
+  assert.deepEqual(JSON.parse(body), squad);
+});

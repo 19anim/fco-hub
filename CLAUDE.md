@@ -13,7 +13,7 @@ Không có `package.json` ở gốc repo; chạy trong từng thư mục.
 | Việc | `client/` | `server/` |
 |---|---|---|
 | Dev | `npm run dev` (cổng 5173) | `npm run dev` (cổng 5000) |
-| Test | `npm test` | `npm test`, và `node --test test/*.test.js` (thư mục `server/test/` không nằm trong `npm test`) |
+| Test | `npm test` | `npm test` |
 | Khác | `npm run lint`, `npm run build` | `npm run test:assets` |
 
 ## Trang công khai
@@ -58,12 +58,11 @@ Khách không có tài khoản: danh sách theo dõi, so sánh và đội hình 
 
 Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controllers/` → `services/` → `models/`.
 
-- **Cầu thủ** (`/api/players`): cả danh sách lẫn chi tiết đều đọc `PlayerEnrichment` (nguồn FIFAAddict); trang chi tiết tự tải bù phần còn thiếu. `Player` là metadata từ Nexon.
-- **Pipeline dữ liệu** cũ (`/api/enrichment/fifaaddict/*`, không còn nút trên giao diện; chờ xoá): Scrape Seasons → Scrape Card Themes → Discover by Season → Bulk Detail → Backfill Club Career → Backfill UIC. Các endpoint `discover`, `discover-v2`, `discover-pids`, `discover-hybrid`, `sync*`, `resync` là luồng cũ, không có trên giao diện. Code chính: `services/fifaAddictSource.js`.
-- **Pipeline mới** (`server/src/sync/`): `npm run sync` đồng bộ mùa, sprite, nền thẻ, danh sách thẻ của mọi mùa, UIC (mã cầu thủ, dùng cho team color) rồi chi tiết từng thẻ; `--stage=seasons|players|uic|details` chạy riêng một bước, `--dry-run` chỉ báo cáo, `--stage=uic --force` kiểm tra lại UIC của mọi thẻ. Ngắt giữa chừng thì chạy lại lệnh cũ để làm tiếp; có khoá chống chạy trùng (`SyncLock`, hết hạn sau 5 phút). Bước chi tiết đọc khoảng 2,7 thẻ mỗi giây và dừng nhận việc mới sau `--max-minutes` (mặc định 100); `--refresh` là số chi tiết cũ hơn 30 ngày được đọc lại. Không có `--dry-run` là **ghi vào database trong `.env`** và tải ảnh lên Cloudinary. Chạy tự động 03:17 giờ Việt Nam mỗi đêm bằng `.github/workflows/sync-players.yml` (cần Secrets `MONGODB_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`); chạy tay ở tab Actions, chọn được bước và `dry_run`. Log Actions ai cũng xem được: lỗi in ra phải qua `hideDatabase` (`sync/summary.js`). Thiết kế: `docs/superpowers/specs/2026-12-24-player-sync-pipeline-design.md`.
+- **Cầu thủ** (`/api/players`): cả danh sách lẫn chi tiết đều đọc `PlayerEnrichment` (nguồn FIFAAddict); trang chi tiết tự tải bù thẻ chưa từng có chi tiết.
+- **Pipeline cầu thủ** (`server/src/sync/`): `npm run sync` đồng bộ mùa, sprite, nền thẻ, danh sách thẻ của mọi mùa, UIC (mã cầu thủ, dùng cho team color) rồi chi tiết từng thẻ; `--stage=seasons|players|uic|details` chạy riêng một bước, `--dry-run` chỉ báo cáo, `--stage=uic --force` kiểm tra lại UIC của mọi thẻ. Ngắt giữa chừng thì chạy lại lệnh cũ để làm tiếp; có khoá chống chạy trùng (`SyncLock`, hết hạn sau 5 phút). Bước chi tiết đọc khoảng 2,7 thẻ mỗi giây và dừng nhận việc mới sau `--max-minutes` (mặc định 100); `--refresh` là số chi tiết cũ hơn 30 ngày được đọc lại. Không có `--dry-run` là **ghi vào database trong `.env`** và tải ảnh lên Cloudinary. Chạy tự động 03:17 giờ Việt Nam mỗi đêm bằng `.github/workflows/sync-players.yml` (cần Secrets `MONGODB_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`); chạy tay ở tab Actions, chọn được bước và `dry_run`. Log Actions ai cũng xem được: lỗi in ra phải qua `hideDatabase` (`sync/summary.js`). Thiết kế: `docs/superpowers/specs/2026-12-24-player-sync-pipeline-design.md`.
 - **Cách lưu thẻ**: `PlayerEnrichment` lưu dạng gọn (`attributes`, `ratings`, `traitIds`...), API vẫn trả dạng cũ (`detailedStats`, `positionRatings`, `traitsDescription`...). Luôn ghi bằng `saveCard` và đọc bằng `expandCards` (`services/cardStore.js`); thêm trường thì sửa `services/cardFormat.js`. `node scripts/compact-cards.js` chuyển thẻ dạng cũ: mặc định chỉ đo, `--write` là **sao lưu rồi ghi vào database trong `.env`**, `--restore=<file>` để khôi phục.
 - **Sự kiện** (`/api/events`): `.github/workflows/sync-events.yml` quét mỗi 2 giờ bằng `npm run sync:events` (`sync/eventsCli.js`, `fcoCrawler.js`, `eventScanSync.js`; `-- --dry-run` chỉ in kết quả). Cần Chromium vì nhiều trang sự kiện chỉ hiện ngày trong popup, nên web server không tự quét nữa. Ngày lưu dạng 0 giờ UTC của ngày Việt Nam (`vietnamDay`). Sự kiện vắng mặt 2 lần quét đầy đủ liên tiếp sẽ bị ẩn; lần quét thiếu trang thì không tính.
-- **Cron Nexon**: 4 giờ sáng mỗi ngày, tắt khi `ENABLE_BACKGROUND_SYNC=false` (Render đang tắt).
+- **Gọi FIFAAddict**: chỉ qua `sync/sourceClient.js` (token, tốc độ, thử lại). Phần server còn gọi khi có khách xem nằm ở `services/liveSource.js`: chi tiết còn thiếu, team color, đội theo giải. Server không tự chạy job nào.
 - **Team color** (`/api/team-colors/evaluate`): gọi FIFAAddict rồi lưu kết quả vào `TeamColorCatalog` và `TeamColorObservation`.
 - **Monetization công khai** (`/api/monetization`): feed theo placement, ghi hiển thị/click. Placement mặc định ở `services/seedPlacements.js`, ghi đè lại `label`, `supportedTypes`, `defaultLimit` mỗi lần server khởi động.
 - **Assets** (`/api/assets/public-map`): client đọc qua `AssetProvider`/`useAssets`. Danh mục hợp lệ ở `services/assetService.js`. Server cần biến môi trường Cloudinary mới khởi động được.
@@ -76,14 +75,14 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 - Ô tìm kiếm gọi backend dùng `utils/backendSearch.js` (tối thiểu 2 ký tự) và `useDebouncedValue`.
 - Mỗi view gọi `useDocumentMeta` để đặt tiêu đề và thẻ SEO.
 - Vị trí lệch bên (LCB, RCM, LS...) quy về vị trí gốc bằng `resolvePositionCode` trong `fco/constants.js`.
-- Route ghi dữ liệu phải có `adminAuth` và `requirePermission(...)`; `server/src/routes/writeRouteAuth.test.js` kiểm tra các route ghi của cầu thủ và sự kiện.
+- Route ghi dữ liệu phải có `adminAuth` và `requirePermission(...)`; `server/src/routes/writeRouteAuth.test.js` kiểm tra route chạy job; thêm route ghi thì thêm vào đó.
 - Thêm vị trí quảng cáo: sửa `seedPlacements.js`, `livePlacements.js` và `adPlacementShapes.js`.
 - CSS trang công khai ở `client/src/fco/styles/`; admin dùng Tailwind.
 - Tài liệu thiết kế các tính năng đã làm: `docs/superpowers/specs/` và `plans/`.
 
 ## Cẩn thận
 
-- **Xoá dữ liệu:** `server/scripts/wipe-players.js` xoá toàn bộ dữ liệu cầu thủ ngay khi chạy, không hỏi lại. `POST /api/players/cleanup` luôn xoá hết `Player` và `PlayerAlias`; `mode: "all"` xoá cả `PlayerEnrichment`.
+- **Collection cũ:** `players` và `playeraliases` trong database không còn code nào dùng, chưa xoá.
 - **Code cũ, không được route tới:** các file `.jsx` nằm trực tiếp trong `client/src/pages/` (không tính `pages/admin/`), cùng `Sidebar`, `TopNav`, `Header`, `TaxCalculator`, `PlayerTable`, `QuickActionCard`, `EventCard`, `YouTubeEmbed`, `AdSlot` trong `client/src/components/`. Đừng sửa nhầm vào đây.
 
 ## Vấn đề đã biết (ghi nhận 2026-12-24; sửa xong thì xoá dòng tương ứng)
@@ -91,4 +90,4 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 - `WatchlistView` truyền `ids` nhưng `fetchPlayers` và backend đều bỏ qua, nên cầu thủ ngoài 100 kết quả đầu không hiện trong danh sách theo dõi.
 - Label và Default Limit sửa ở trang Placements bị `seedPlacements.js` ghi đè khi server khởi động lại (trạng thái bật/tắt thì giữ nguyên).
 - Các quyền `assets.*` thiếu trong `EditPermissionsModal.jsx`, nên không cấp được cho manager từ màn hình này.
-- Test đang hỏng sẵn: 1 ở client (`AssetsPage.test.jsx`, thiếu `AssetProvider`), 2 ở server (test escape regex khi tìm cầu thủ còn kỳ vọng truy vấn theo `displayName*`, trong khi code đã chuyển sang `searchKey`). `npm run lint` báo 37 lỗi.
+- Test đang hỏng sẵn: 1 ở client (`AssetsPage.test.jsx`, thiếu `AssetProvider`). `npm run lint` báo 37 lỗi.

@@ -41,9 +41,7 @@ test('admin player search escapes regex metacharacters', () => {
     source: 'fifaaddict-vn',
     overall: { $gt: 0 },
     $or: [
-      { displayNameVi: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
-      { displayNameEn: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
-      { fullNameVi: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
+      { searchKey: { $regex: 'ronaldo\\.\\*', $options: 'i' } },
       { seasonName: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
     ],
   });

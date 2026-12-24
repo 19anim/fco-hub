@@ -171,6 +171,8 @@ Web server không chạy crawl nữa. Nút "Đồng bộ ngay" gọi `workflow_d
 
 ## Số phận các job cũ
 
+Đã xoá toàn bộ code trong bảng này. Phần server còn gọi nguồn khi có khách xem nằm ở `services/liveSource.js`.
+
 | Job | Xử lý |
 |---|---|
 | Scrape Seasons, Scrape Card Themes | Thay bằng bước 1 |
@@ -179,7 +181,7 @@ Web server không chạy crawl nữa. Nút "Đồng bộ ngay" gọi `workflow_d
 | Backfill UIC | Thay bằng bước 3, đọc theo mùa thay vì theo tên |
 | Sync Nexon | Xoá; tên mùa lấy từ FIFAAddict |
 | `discover`, `discover-v2`, `discover-pids`, `discover-hybrid`, `scrape-playwright`, `sync`, `sync-all`, `sync-full`, `resync` | Xoá |
-| Cron sự kiện trong web server | Đã chuyển sang `sync-events.yml`; lỗi mở trình duyệt được báo thay vì bị nuốt. Sửa kèm: năm của khoảng ngày qua Tết Dương lịch, ngày cũ còn sót khi sự kiện mở lại, sự kiện bị ẩn khi quét thiếu trang. `POST /api/events/scan` chuyển thành gọi workflow này |
+| Cron sự kiện trong web server | Đã chuyển sang `sync-events.yml`; lỗi mở trình duyệt được báo thay vì bị nuốt. Sửa kèm: năm của khoảng ngày qua Tết Dương lịch, ngày cũ còn sót khi sự kiện mở lại, sự kiện bị ẩn khi quét thiếu trang. `POST /api/events/scan` đã bỏ, chạy tay bằng Data Ops hoặc GitHub |
 
 Giữ `GET /api/enrichment/fifaaddict/seasons` vì trang Monetization đang dùng. Giữ hành vi của team color, danh sách đội theo giải, và tải bù khi mở trang chi tiết; riêng tải bù chỉ áp dụng cho thẻ chưa từng có chi tiết (hiện 2.451 thẻ không có trait bị tải lại mỗi lượt xem).
 
@@ -204,7 +206,7 @@ Nút "Đồng bộ ngay", tiến độ từng bước, độ đầy đủ theo m
 4. Thu gọn dữ liệu, có script chuyển đổi.
 5. Bước 2 đến 5, pipeline, dòng lệnh.
 6. Workflow, API, Data Ops.
-7. Xoá code cũ, dọn 39 lượt kẹt và index thừa, cập nhật `CLAUDE.md`.
+7. Xoá code cũ, cập nhật `CLAUDE.md` (đã làm). Dọn 39 lượt kẹt, collection `players`, `playeraliases` và index thừa: chờ chủ dự án đồng ý.
 
 Trước lần ghi đầu tiên vào database thật: sao lưu, chạy `--dry-run`, chủ dự án duyệt báo cáo.
 
