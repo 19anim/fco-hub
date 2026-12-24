@@ -58,18 +58,20 @@ function printSeason({ season, problems, result }) {
   problems.forEach((problem) => console.log(`  ! ${hideDatabase(problem)}`));
 }
 
-function printDetails({ queued, left, failed }) {
+function printDetails({ queued, left, failed }, progress) {
   const done = queued - left;
   if (done % DETAILS_PER_LINE && left) return;
+  progress({ message: `Reading details: ${done} of ${queued}`, requested: queued, processed: done });
   const minutes = Math.round((Date.now() - startedAt) / 60_000);
   console.log(`${minutes} min: ${done} of ${queued} details${failed ? ` (${failed} failed)` : ''}`);
 }
 
-async function runStages(assertHeld) {
+async function runStages(assertHeld, progress = () => {}) {
   const client = createSourceClient();
   const report = { startedAt: new Date(startedAt), dryRun };
 
   if (wants('seasons')) {
+    progress({ message: 'Reading seasons and images' });
     if (!dryRun) configureCloudinary(cloudinary);
     const store = createSeasonStore({ Season: FifaAddictSeason, Asset, sdk: cloudinary });
     try {
@@ -81,6 +83,7 @@ async function runStages(assertHeld) {
     console.log('Seasons', JSON.stringify(report.seasons, null, 2));
   }
   if (wants('players')) {
+    progress({ message: 'Reading the card lists' });
     report.players = await runPlayerStage({
       client,
       store: createPlayerStore({ Season: FifaAddictSeason, Card: PlayerEnrichment, assertHeld }),
@@ -103,7 +106,7 @@ async function runStages(assertHeld) {
       dryRun,
       refreshLimit: Number(values.refresh),
       shouldStop,
-      onBatch: printDetails,
+      onBatch: (batch) => printDetails(batch, progress),
     });
     console.log('\nDetails');
     console.table({ ...report.details.queue, ...report.details.totals });
@@ -139,8 +142,8 @@ async function main() {
     if (dryRun) {
       report = await runStages(() => {});
     } else {
-      await runSession({ Lock: SyncLock, Run: SyncRun }, async (lock) => {
-        report = await runStages(lock.assertHeld);
+      await runSession({ Lock: SyncLock, Run: SyncRun }, async (lock, progress) => {
+        report = await runStages(lock.assertHeld, progress);
         return summarize(report);
       });
     }

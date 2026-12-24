@@ -1,150 +1,191 @@
-import { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
-import { Database, RefreshCw, Play } from 'lucide-react';
-import { API_BASE } from '../../config/api';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Database, ExternalLink, Play, RefreshCw } from 'lucide-react';
+import { useAdminAuth } from '../../contexts/AdminAuthContext';
+import { adminSync } from '../../services/adminSync';
 
-const api = axios.create({ baseURL: `${API_BASE}`, withCredentials: true });
+const STATUS_KEY = ['adminSync', 'status'];
+const REFRESH_MS = 15_000;
+const SEASONS_SHOWN = 12;
 
-async function fetchStatus() {
-  const [enr, players] = await Promise.all([
-    api.get('/enrichment/status').then(r => r.data.data),
-    api.get('/players/meta').then(r => r.data).catch(() => null),
-  ]);
-  return { enrichment: enr, players };
+const JOBS = {
+  players: { label: 'Players', schedule: 'Every night at 03:17', desc: 'Seasons, badges and card images, the card list, then the details of new and changed cards.' },
+  events: { label: 'Events', schedule: 'Every two hours', desc: 'Event pages of Garena, with the dates from their guide popup.' },
+};
+const SOURCE_LABELS = { 'player-sync': 'Players', 'event-scan': 'Events' };
+
+const STATUS_STYLES = {
+  success: 'bg-emerald-500/15 text-emerald-400',
+  running: 'bg-yellow-500/15 text-yellow-400',
+  failed: 'bg-red-500/15 text-red-400',
+  stopped: 'bg-surface-3 text-ink-muted',
+};
+
+const buttonClass = 'inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+
+const formatNumber = (value) => (value ?? 0).toLocaleString('en-US');
+const formatTime = (value) => (value ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
+const percent = (part, whole) => (whole ? Math.floor((part / whole) * 100) : 0);
+
+function formatAge(value) {
+  const hours = Math.floor((Date.now() - new Date(value)) / 3600_000);
+  if (hours < 1) return 'less than an hour';
+  return hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`;
 }
 
-// Pipeline chính: 1 → 2 → 3 (theo thứ tự)
-// sync-nexon chạy độc lập để đồng bộ metadata từ Nexon
-// Các luồng cũ (discover-hybrid, sync-full, sync, resync) đã bị ẩn
-const ACTIONS = [
-  {
-    step: 1,
-    key: 'scrape-seasons',
-    label: 'Scrape Seasons',
-    desc: 'Cập nhật danh sách mùa thẻ và sprite icon từ FIFAAddict',
-    path: '/enrichment/fifaaddict/scrape-seasons',
-    body: { headless: true },
-    confirm: false,
-  },
-  {
-    step: '1b',
-    key: 'scrape-card-themes',
-    label: 'Scrape Card Themes',
-    desc: 'Tải card background PNG cho từng mùa mới trên FIFAAddict và tự merge vào registry ảnh thẻ',
-    path: '/enrichment/fifaaddict/scrape-card-themes',
-    body: { headless: true },
-    confirm: false,
-  },
-  {
-    step: 2,
-    key: 'discover-by-season',
-    label: 'Discover by Season',
-    desc: 'Crawl danh sách cầu thủ theo từng mùa, upsert PlayerEnrichment cơ bản',
-    path: '/enrichment/fifaaddict/discover-by-season',
-    body: { maxRoundsPerSeason: 50, delayMs: 500 },
-    confirm: true,
-  },
-  {
-    step: 3,
-    key: 'bulk-detail',
-    label: 'Bulk Detail Hydrate',
-    desc: 'Fetch chi tiết stats, traits, workrate cho các record còn thiếu',
-    path: '/enrichment/fifaaddict/bulk-detail',
-    body: { batchSize: 50, delayMs: 500, limit: 0 },
-    confirm: true,
-  },
-  {
-    step: 4,
-    key: 'club-career-backfill-missing',
-    label: 'Backfill Club Career Missing',
-    desc: 'Fetch detail cho toàn bộ record chưa có lịch sử CLB, phù hợp sau khi discover thêm cầu thủ/mùa giải mới',
-    path: '/enrichment/fifaaddict/backfill-club-career',
-    body: { batchSize: 50, delayMs: 600, limit: 0, onlyMissing: true },
-    confirm: true,
-  },
-  {
-    step: 5,
-    key: 'club-career-backfill-full',
-    label: 'Backfill Club Career Full Refresh',
-    desc: 'Force fetch lại detail cho toàn bộ FIFAAddict records, kể cả record đã có lịch sử CLB',
-    path: '/enrichment/fifaaddict/backfill-club-career',
-    body: { batchSize: 50, delayMs: 600, limit: 0, onlyMissing: false },
-    confirm: true,
-  },
-  {
-    step: 6,
-    key: 'backfill-uic',
-    label: 'Backfill UIC',
-    desc: 'Tìm và lưu uic FIFAAddict cho các PlayerEnrichment còn thiếu để phục vụ team color catalog theo base player',
-    path: '/enrichment/fifaaddict/backfill-uic',
-    body: { limit: 0 },
-    confirm: true,
-  },
-  {
-    step: null,
-    key: 'sync-nexon',
-    label: 'Sync Nexon Metadata',
-    desc: 'Đồng bộ danh sách cầu thủ từ Nexon (chạy độc lập)',
-    path: '/players/sync-nexon',
-    body: { limit: 90000 },
-    confirm: true,
-  },
+function duration({ startedAt, finishedAt }) {
+  if (!finishedAt) return '—';
+  const minutes = Math.round((new Date(finishedAt) - new Date(startedAt)) / 60_000);
+  return minutes < 1 ? '< 1 min' : `${minutes} min`;
+}
 
-  // --- Luồng cũ, không dùng nữa ---
-  // { key: 'discover-hybrid',  label: 'Discover Hybrid',        path: '/enrichment/fifaaddict/discover-hybrid',  body: {} },
-  // { key: 'sync-full',        label: 'FIFAAddict Full Sync',   path: '/enrichment/fifaaddict/sync-full',        body: {} },
-  // { key: 'sync',             label: 'FIFAAddict Incremental', path: '/enrichment/fifaaddict/sync',             body: {} },
-  // { key: 'resync',           label: 'Resync Failed',          path: '/enrichment/fifaaddict/resync',           body: {} },
-];
+function StatusBadge({ status }) {
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[status] || STATUS_STYLES.stopped}`}>{status}</span>;
+}
 
-function StatCard({ label, value }) {
+function LogLink({ url }) {
+  if (!url) return null;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-blue hover:underline">
+      Log <ExternalLink className="h-3 w-3" />
+    </a>
+  );
+}
+
+function StatCard({ label, value, note }) {
   return (
     <div className="rounded-xl border border-hairline bg-surface-1 p-4">
-      <p className="text-2xl font-semibold text-ink">{value ?? '—'}</p>
-      <p className="text-xs text-ink-muted mt-0.5">{label}</p>
+      <p className="text-2xl font-semibold text-ink">{value}</p>
+      <p className="mt-0.5 text-xs text-ink-muted">{label}</p>
+      {note && <p className="mt-1 text-xs text-ink-subtle">{note}</p>}
     </div>
   );
 }
 
+function JobCard({ job, canStart, mayRun, starting, onStart }) {
+  const { label, schedule, desc } = JOBS[job.name];
+  const { latest } = job;
+  return (
+    <section className="rounded-xl border border-hairline bg-surface-1 p-5 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">{label}</h2>
+          <p className="mt-0.5 text-xs text-ink-subtle">{schedule}</p>
+        </div>
+        {mayRun && canStart && (
+          <button type="button" className={buttonClass} disabled={job.running || starting} onClick={() => onStart(job.name)}>
+            <Play className="h-3 w-3" /> {job.running ? 'Running' : `Sync ${label.toLowerCase()} now`}
+          </button>
+        )}
+        {mayRun && !canStart && (
+          <a className={buttonClass} href={job.workflowUrl} target="_blank" rel="noopener noreferrer">
+            Start on GitHub <ExternalLink className="h-3 w-3" />
+          </a>
+        )}
+      </div>
+      <p className="text-xs text-ink-muted">{desc}</p>
+
+      {job.overdue && (
+        <p className="flex items-center gap-2 rounded-lg bg-yellow-500/10 px-3 py-2 text-xs text-yellow-400">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {job.lastSuccessAt ? `No successful run for ${formatAge(job.lastSuccessAt)}` : 'No successful run yet'}
+        </p>
+      )}
+      {latest ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 text-xs text-ink-muted">
+            <StatusBadge status={latest.status} /> {formatTime(latest.startedAt)} <LogLink url={latest.url} />
+          </div>
+          {latest.message && <p className="text-xs text-ink-muted">{latest.message}</p>}
+          {latest.errors.length > 0 && (
+            <ul className="space-y-1 text-xs text-red-400">
+              {latest.errors.slice(0, 5).map((error) => <li key={error}>{error}</li>)}
+              {latest.errors.length > 5 && <li>and {latest.errors.length - 5} more</li>}
+            </ul>
+          )}
+        </div>
+      ) : <p className="text-xs text-ink-subtle">This job has not run yet.</p>}
+    </section>
+  );
+}
+
+const headClass = 'px-4 py-2 text-left text-xs font-medium text-ink-muted';
+
+function Seasons({ seasons }) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className="rounded-xl border border-hairline bg-surface-1 overflow-hidden">
+      <div className="border-b border-hairline px-5 py-3">
+        <h2 className="text-sm font-semibold text-ink">Seasons</h2>
+        <p className="text-xs text-ink-subtle">The least complete come first</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-hairline">
+              {['Season', 'Cards', 'With details', 'With UIC', 'Card list read', 'Notes'].map((title) => <th key={title} scope="col" className={headClass}>{title}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-hairline text-ink-muted">
+            {(all ? seasons : seasons.slice(0, SEASONS_SHOWN)).map((season) => (
+              <tr key={season.code}>
+                <th scope="row" className="px-4 py-2 text-left font-medium text-ink whitespace-nowrap">{season.name}</th>
+                <td className="px-4 py-2 tabular-nums">{formatNumber(season.cards)}</td>
+                <td className="px-4 py-2 tabular-nums">{percent(season.details, season.cards)}%</td>
+                <td className="px-4 py-2 tabular-nums">{percent(season.uic, season.cards)}%</td>
+                <td className="px-4 py-2 whitespace-nowrap">{formatTime(season.scannedAt)}</td>
+                <td className="px-4 py-2 text-xs text-yellow-400">
+                  {[!season.complete && 'Card list not complete', !season.hasSprite && 'No badge'].filter(Boolean).join(', ')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {seasons.length > SEASONS_SHOWN && (
+        <button type="button" onClick={() => setAll(!all)} className="w-full border-t border-hairline px-5 py-2.5 text-xs text-ink-muted hover:text-ink">
+          {all ? 'Show fewer' : `Show all ${seasons.length} seasons`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Runs({ runs }) {
+  return (
+    <section className="rounded-xl border border-hairline bg-surface-1 overflow-hidden">
+      <h2 className="border-b border-hairline px-5 py-3 text-sm font-semibold text-ink">Latest runs</h2>
+      <div className="divide-y divide-hairline">
+        {runs.map((run) => (
+          <div key={run.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5 text-xs text-ink-muted">
+            <StatusBadge status={run.status} />
+            <span className="font-medium text-ink">{SOURCE_LABELS[run.source] || run.source}</span>
+            <span>{formatTime(run.startedAt)}</span>
+            <span>{duration(run)}</span>
+            <span className="min-w-0 flex-1 truncate" title={run.message}>{run.message}</span>
+            <LogLink url={run.url} />
+          </div>
+        ))}
+        {!runs.length && <p className="px-5 py-4 text-xs text-ink-subtle">No runs yet.</p>}
+      </div>
+    </section>
+  );
+}
+
 export default function DataOpsPage() {
-  const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState({});
-  const [log, setLog] = useState([]);
-  const pollRef = useRef(null);
+  const { user } = useAdminAuth();
+  const mayRun = user?.role === 'owner' || Boolean(user?.permissions?.includes('dataOps.run'));
+  const queryClient = useQueryClient();
+  const { data, error, isFetching, refetch } = useQuery({ queryKey: STATUS_KEY, queryFn: adminSync.getStatus, refetchInterval: REFRESH_MS });
 
-  const load = async () => {
-    try { setStatus(await fetchStatus()); } catch { /* ignore */ }
-    setLoading(false);
+  const action = useMutation({
+    mutationFn: (run) => run(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
+  });
+  const confirmAndRun = (question, run) => {
+    if (window.confirm(question)) action.mutate(run);
   };
-
-  useEffect(() => {
-    load();
-    pollRef.current = setInterval(load, 10000);
-    return () => clearInterval(pollRef.current);
-  }, []);
-
-  const runAction = async (action) => {
-    if (action.confirm && !window.confirm(`Run "${action.label}"?`)) return;
-    setBusy(b => ({ ...b, [action.key]: true }));
-    const ts = new Date().toLocaleTimeString();
-    setLog(l => [{ key: action.key, label: action.label, ts, status: 'running', msg: '' }, ...l.slice(0, 19)]);
-    try {
-      const res = await api.post(action.path, action.body);
-      const msg = res.data?.message || 'Started';
-      setLog(l => l.map(e => e.key === action.key && e.ts === ts ? { ...e, status: 'ok', msg } : e));
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message;
-      setLog(l => l.map(e => e.key === action.key && e.ts === ts ? { ...e, status: 'err', msg } : e));
-    } finally {
-      setBusy(b => ({ ...b, [action.key]: false }));
-      setTimeout(load, 2000);
-    }
-  };
-
-  const enr = status?.enrichment;
-  const pl  = status?.players;
-  const lr  = enr?.latestRun;
+  const { totals } = data || {};
 
   return (
     <div className="space-y-6">
@@ -155,126 +196,64 @@ export default function DataOpsPage() {
           </div>
           <h1 className="text-xl font-semibold text-ink">Data Ops</h1>
         </div>
-        <button
-          onClick={load}
-          className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-3 py-1.5 text-sm text-ink-muted hover:text-ink hover:bg-surface-3 transition-colors"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        <button type="button" onClick={() => refetch()} className={buttonClass}>
+          <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
 
-      {/* Status tiles */}
-      {loading ? (
-        <p className="text-ink-muted text-sm">Loading...</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatCard label="Total Players"     value={pl?.totalPlayers?.toLocaleString()} />
-          <StatCard label="Enriched"          value={enr?.totalEnriched?.toLocaleString()} />
-          <StatCard label="Matched"           value={enr?.totalMatched?.toLocaleString()} />
-          <StatCard label="Missing Detail"    value={enr?.quality?.missingDetail?.toLocaleString()} />
-        </div>
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          Could not load the sync status: {error.response?.data?.message || error.message}
+        </p>
       )}
+      {(action.data || action.error) && (
+        <p role="status" className={`rounded-xl border border-hairline bg-surface-1 px-4 py-3 text-sm ${action.error ? 'text-red-400' : 'text-ink-muted'}`}>
+          {action.error ? action.error.response?.data?.message || action.error.message : action.data}
+        </p>
+      )}
+      {!data && !error && <p className="text-sm text-ink-muted">Loading...</p>}
 
-      {/* Latest job */}
-      {lr && (
-        <div className="rounded-xl border border-hairline bg-surface-1 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-ink">Latest Job</p>
-            <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-              lr.status === 'running' ? 'bg-yellow-500/20 text-yellow-400' :
-              lr.status === 'success' ? 'bg-emerald-500/20 text-emerald-400' :
-              'bg-red-500/20 text-red-400'
-            }`}>{lr.status}</span>
+      {data && (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label="Cards" value={formatNumber(totals.cards)} note={totals.failed ? `${formatNumber(totals.failed)} could not be read last time` : ''} />
+            <StatCard label="With details" value={`${percent(totals.details, totals.cards)}%`} note={`${formatNumber(totals.cards - totals.details)} left`} />
+            <StatCard label="With UIC (team colors)" value={`${percent(totals.uic, totals.cards)}%`} note={`${formatNumber(totals.cards - totals.uic)} left`} />
+            <StatCard
+              label="Seasons"
+              value={formatNumber(totals.seasons)}
+              note={[totals.incompleteSeasons && `${totals.incompleteSeasons} not complete`, totals.withoutSprite && `${totals.withoutSprite} without a badge`].filter(Boolean).join(', ')}
+            />
           </div>
-          {lr.message && <p className="text-xs text-ink-muted">{lr.message}</p>}
-          {lr.status === 'running' && lr.requested > 0 && (
-            <div className="h-1.5 rounded-full bg-surface-3 overflow-hidden">
-              <div
-                className="h-full bg-brand-blue rounded-full transition-all duration-500"
-                style={{ width: `${Math.round(((lr.processed || 0) / lr.requested) * 100)}%` }}
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.jobs.map((job) => (
+              <JobCard
+                key={job.name}
+                job={job}
+                canStart={data.canStart}
+                mayRun={mayRun}
+                starting={action.isPending}
+                onStart={(name) => confirmAndRun(`Start the ${JOBS[name].label.toLowerCase()} sync now?`, () => adminSync.start(name))}
               />
-            </div>
+            ))}
+          </div>
+
+          <Runs runs={data.runs} />
+          <Seasons seasons={data.seasons} />
+
+          {mayRun && (
+            <section className="flex items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-1 px-5 py-4">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">UIC</h2>
+                <p className="mt-0.5 text-xs text-ink-muted">Team colors need the base player of every card. This still runs on the web server and is not part of the nightly sync.</p>
+              </div>
+              <button type="button" className={buttonClass} disabled={action.isPending} onClick={() => confirmAndRun('Fill in the missing UIC now?', adminSync.backfillUic)}>
+                <Play className="h-3 w-3" /> Fill in missing UIC
+              </button>
+            </section>
           )}
-          <div className="flex flex-wrap gap-4 text-xs text-ink-muted">
-            <span>Requested: <b className="text-ink">{lr.requested?.toLocaleString()}</b></span>
-            <span>Processed: <b className="text-ink">{(lr.processed || 0).toLocaleString()}</b></span>
-            <span>Failed: <b className={lr.failed > 0 ? 'text-red-400' : 'text-ink'}>{lr.failed || 0}</b></span>
-          </div>
-        </div>
-      )}
-
-      {/* Pipeline Actions */}
-      <div className="space-y-4">
-        <div>
-          <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider mb-2">Pipeline chính (chạy theo thứ tự)</p>
-          <div className="rounded-xl border border-hairline bg-surface-1 divide-y divide-hairline overflow-hidden">
-            {ACTIONS.filter(a => a.step !== null).map(action => (
-              <div key={action.key} className="flex items-center gap-4 px-5 py-4">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand-blue/40 bg-brand-blue/10 text-sm font-bold text-brand-blue">
-                  {action.step}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-ink">{action.label}</p>
-                  <p className="text-xs text-ink-muted mt-0.5">{action.desc}</p>
-                </div>
-                <button
-                  onClick={() => runAction(action)}
-                  disabled={!!busy[action.key]}
-                  className="flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 transition-colors disabled:opacity-50 disabled:cursor-wait"
-                >
-                  <Play className="h-3 w-3" />
-                  {busy[action.key] ? 'Running...' : 'Run'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider mb-2">Chạy độc lập</p>
-          <div className="rounded-xl border border-hairline bg-surface-1 divide-y divide-hairline overflow-hidden">
-            {ACTIONS.filter(a => a.step === null).map(action => (
-              <div key={action.key} className="flex items-center gap-4 px-5 py-4">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-2">
-                  <Database className="h-4 w-4 text-ink-muted" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-ink">{action.label}</p>
-                  <p className="text-xs text-ink-muted mt-0.5">{action.desc}</p>
-                </div>
-                <button
-                  onClick={() => runAction(action)}
-                  disabled={!!busy[action.key]}
-                  className="flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-3 transition-colors disabled:opacity-50 disabled:cursor-wait"
-                >
-                  <Play className="h-3 w-3" />
-                  {busy[action.key] ? 'Running...' : 'Run'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Activity log */}
-      {log.length > 0 && (
-        <div className="rounded-xl border border-hairline bg-surface-1 overflow-hidden">
-          <div className="px-5 py-3 text-xs font-semibold text-ink-muted uppercase tracking-wider border-b border-hairline">Activity</div>
-          <div className="divide-y divide-hairline">
-            {log.map((entry, i) => (
-              <div key={i} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-                <span className={`shrink-0 text-xs font-medium px-1.5 py-0.5 rounded-full ${
-                  entry.status === 'running' ? 'bg-yellow-500/20 text-yellow-400' :
-                  entry.status === 'ok'      ? 'bg-emerald-500/20 text-emerald-400' :
-                                               'bg-red-500/20 text-red-400'
-                }`}>{entry.status}</span>
-                <span className="text-ink-muted text-xs shrink-0">{entry.ts}</span>
-                <span className="text-ink font-medium shrink-0">{entry.label}</span>
-                {entry.msg && <span className="text-ink-muted text-xs truncate">{entry.msg}</span>}
-              </div>
-            ))}
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

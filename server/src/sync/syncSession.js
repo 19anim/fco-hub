@@ -6,6 +6,11 @@ const LOCK_MS = 5 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
 const MAX_ERRORS = 50;
 
+// The page of the current run on GitHub Actions, empty on any other machine.
+function runUrl({ GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env) {
+  return GITHUB_RUN_ID ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}` : '';
+}
+
 export async function acquireLock({ Lock, name = JOB, now = Date.now, heartbeatMs = HEARTBEAT_MS }) {
   const owner = crypto.randomUUID();
   let expiresAt = now() + LOCK_MS;
@@ -44,7 +49,8 @@ export async function acquireLock({ Lock, name = JOB, now = Date.now, heartbeatM
   };
 }
 
-// `work` returns { message, processed, inserted, updated, failed, errors }; `failed` marks the run as failed.
+// `work` gets the lock and `progress(fields)`, which updates the record of the run while it is running.
+// It returns { message, processed, inserted, updated, failed, errors }; `failed` marks the run as failed.
 export async function runSession({ Lock, Run, job = JOB }, work) {
   const lock = await acquireLock({ Lock, name: job });
   let run;
@@ -54,8 +60,10 @@ export async function runSession({ Lock, Run, job = JOB }, work) {
       { source: job, status: 'running' },
       { $set: { status: 'failed', finishedAt: new Date(), message: 'Stopped before it finished' } }
     );
-    run = await Run.create({ source: job, status: 'running', message: 'Sync started' });
-    const { ok, errors = [], ...summary } = await work(lock);
+    run = await Run.create({ source: job, status: 'running', message: 'Sync started', url: runUrl() });
+    // Progress is only information: a failed write must not stop the work, a late one must not change the result.
+    const progress = (fields) => Run.updateOne({ _id: run._id, status: 'running' }, { $set: fields }).catch(() => {});
+    const { ok, errors = [], ...summary } = await work(lock, progress);
     await Run.updateOne({ _id: run._id }, {
       $set: { ...summary, status: ok ? 'success' : 'failed', finishedAt: new Date(), errors: errors.slice(0, MAX_ERRORS) },
     });

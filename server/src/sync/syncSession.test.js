@@ -68,6 +68,19 @@ test('the heartbeat extends the lock and notices when it is gone', async () => {
   await lock.release();
 });
 
+test('a session shows its progress and keeps running when that cannot be written', async () => {
+  const Run = fakeRun();
+  await runSession({ Lock: fakeLock(), Run }, async (lock, progress) => {
+    await progress({ message: 'half way' });
+    return { ok: true, message: 'fine' };
+  });
+  assert.deepEqual(Run.updates.filter(([status]) => status !== 'old').map(([, message]) => message), ['half way', 'fine']);
+
+  let broken = true;
+  const flaky = { ...fakeRun(), updateOne: async () => { if (broken) { broken = false; throw new Error('no answer'); } } };
+  await runSession({ Lock: fakeLock(), Run: flaky }, async (lock, progress) => { await progress({}); return { ok: true }; });
+});
+
 test('a session records success and problems, and always releases the lock', async () => {
   const Lock = fakeLock();
   const Run = fakeRun();
