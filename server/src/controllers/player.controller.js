@@ -1,44 +1,11 @@
-import Player from '../models/Player.js';
-import PlayerAlias from '../models/PlayerAlias.js';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerUsageAggregate from '../models/PlayerUsageAggregate.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import { toSeasonSprite } from '../services/seasonSprite.js';
-import { getNexonMetadata, syncNexonPlayers, isNexonSyncRunning } from '../services/nexonMetadata.js';
-import { enrichSinglePlayer, ensureEnrichmentDetail, fetchFifaAddictTeamsByLeague } from '../services/fifaAddictSource.js';
+import { getNexonSeasons } from '../services/nexonMetadata.js';
+import { ensureCardDetail, fetchTeamsByLeague } from '../services/liveSource.js';
 import { expandCards } from '../services/cardStore.js';
 import { hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
-
-async function attachEnrichment(players) {
-  const list = players.map((player) => (typeof player.toObject === 'function' ? player.toObject() : player));
-  const spids = list.map((player) => player.spid).filter(Boolean);
-  const aliases = await PlayerAlias.find({ spid: { $in: spids }, status: { $in: ['matched', 'candidate'] } })
-    .populate('enrichmentId')
-    .lean();
-  const aliasBySpid = new Map();
-
-  for (const alias of aliases) {
-    const existing = aliasBySpid.get(alias.spid);
-    if (!existing || alias.confidence > existing.confidence) {
-      aliasBySpid.set(alias.spid, alias);
-    }
-  }
-
-  const cards = await expandCards(list.map((player) => aliasBySpid.get(player.spid)?.enrichmentId || null));
-
-  return list.map((player, index) => {
-    const alias = aliasBySpid.get(player.spid);
-    return {
-      ...player,
-      enrichment: cards[index],
-      enrichmentMatch: alias ? {
-        confidence: alias.confidence,
-        reason: alias.reason,
-        status: alias.status,
-      } : null,
-    };
-  });
-}
 
 function addNumberRange(query, field, min, max) {
   if (!min && !max) return;
@@ -151,18 +118,10 @@ function toEnrichmentOnlyPlayer(enrichment) {
   };
 }
 
-async function getRelatedSeasons({ player, enrichment }) {
+async function getRelatedSeasons(enrichment) {
   const related = [];
 
-  if (player?.pid) {
-    const siblingPlayers = await Player.find({ pid: player.pid, isActive: true })
-      .sort({ seasonId: -1, overall: -1 })
-      .limit(60)
-      .lean();
-    related.push(...await attachEnrichment(siblingPlayers));
-  }
-
-  const name = enrichment?.displayNameVi || enrichment?.displayNameEn || player?.name;
+  const name = enrichment?.displayNameVi || enrichment?.displayNameEn;
   if (name) {
     const enrichmentRows = await PlayerEnrichment.find({
       source: 'fifaaddict-vn',
@@ -356,7 +315,7 @@ export const getClubsByLeague = async (req, res) => {
     const dbClubs = clubs.map(r => r.club).filter(Boolean);
     if (dbClubs.length) return res.json({ clubs: dbClubs });
 
-    const sourceClubs = await fetchFifaAddictTeamsByLeague(league);
+    const sourceClubs = await fetchTeamsByLeague(league);
     res.json({ clubs: sourceClubs });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -377,7 +336,7 @@ export const getPlayerMeta = async (req, res) => {
     }
 
     const enrichmentMatch = { source: 'fifaaddict-vn', overall: { $gt: 0 } };
-    const [dbSeasons, dbPositions, count, nexonMeta, fifaAddictSeasons, dbNations, dbLeagues, dbHiddenTraits, dbTopClubs] = await Promise.all([
+    const [dbSeasons, dbPositions, count, nexonSeasons, fifaAddictSeasons, dbNations, dbLeagues, dbHiddenTraits, dbTopClubs] = await Promise.all([
       PlayerEnrichment.aggregate([
         { $match: { ...enrichmentMatch, seasonCode: { $nin: ['', null] } } },
         // No $sort over all cards here: it exceeds the 32 MB the database allows for sorting.
@@ -395,7 +354,7 @@ export const getPlayerMeta = async (req, res) => {
       ]),
       PlayerEnrichment.distinct('bestPosition', { ...enrichmentMatch, bestPosition: { $nin: ['', null] } }),
       PlayerEnrichment.countDocuments(enrichmentMatch),
-      getNexonMetadata().catch(() => ({ seasons: [] })),
+      getNexonSeasons().catch(() => []),
       FifaAddictSeason.find({ isActive: true }).lean().catch(() => []),
       PlayerEnrichment.distinct('nation', { ...enrichmentMatch, nation: { $nin: ['', null] } }),
       PlayerEnrichment.distinct('league', { ...enrichmentMatch, league: { $nin: ['', null] } }),
@@ -409,7 +368,7 @@ export const getPlayerMeta = async (req, res) => {
       ]),
     ]);
 
-    const seasonMetaById = new Map((nexonMeta.seasons || []).map((season) => [String(season.seasonId), season]));
+    const seasonMetaById = new Map(nexonSeasons.map((season) => [String(season.seasonId), season]));
 
     // Enrichment aggregation keyed by the seasonCode that appears on players. This
     // is the source of per-season player counts and any player-derived labels/imgs.
@@ -452,7 +411,7 @@ export const getPlayerMeta = async (req, res) => {
     };
 
     // Drive the season list from the fifaaddictseasons catalog (the authoritative
-    // list the "Scrape Seasons" button maintains) so every active season shows —
+    // list, maintained by the nightly sync) so every active season shows —
     // including ones with 0 players yet — ordered by the catalog's sortOrder.
     const consumedEnrichmentCodes = new Set();
     const catalogSeasons = (fifaAddictSeasons || []).map((fifaAddictSeason, index) => {
@@ -504,31 +463,6 @@ export const getPlayerMeta = async (req, res) => {
   }
 };
 
-// POST /api/players/sync-nexon - Import player-season metadata from Nexon
-export const syncPlayersFromNexon = async (req, res) => {
-  try {
-    if (isNexonSyncRunning()) {
-      return res.status(409).json({ success: false, message: 'Nexon sync đang chạy. Theo dõi /api/enrichment/status.' });
-    }
-
-    const limit = req.body?.limit;
-    syncNexonPlayers({ limit }).catch((error) => {
-      console.error('Sync Nexon metadata error:', error);
-    });
-
-    res.status(202).json({
-      success: true,
-      message: 'Nexon sync đang chạy nền. Theo dõi /api/enrichment/status.',
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: 'Error syncing Nexon metadata',
-      error: error.message,
-    });
-  }
-};
-
 // GET /api/players/:id/detail - Player + enrichment
 export const getPlayerDetail = async (req, res) => {
   try {
@@ -542,7 +476,7 @@ export const getPlayerDetail = async (req, res) => {
 
     // Self-healing: fetch missing detail on demand
     try {
-      const updated = await ensureEnrichmentDetail(enrichment);
+      const updated = await ensureCardDetail(enrichment);
       if (updated) enrichment = updated;
     } catch (detailError) {
       // Serve cached data if live fetch fails
@@ -558,7 +492,7 @@ export const getPlayerDetail = async (req, res) => {
           overall: enrichment.overall,
         },
         enrichment,
-        relatedSeasons: await getRelatedSeasons({ enrichment }),
+        relatedSeasons: await getRelatedSeasons(enrichment),
         usage: [],
       },
     });
@@ -571,120 +505,3 @@ export const getPlayerDetail = async (req, res) => {
   }
 };
 
-// GET /api/players/:id - Get single player
-export const getPlayerById = async (req, res) => {
-  try {
-    const player = await Player.findById(req.params.id);
-
-    if (!player) {
-      return res.status(404).json({
-        success: false,
-        message: 'Player not found',
-      });
-    }
-
-    res.json({
-      success: true,
-      data: player,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching player',
-      error: error.message,
-    });
-  }
-};
-
-// GET /api/players/:slug - Get player by slug
-export const getPlayerBySlug = async (req, res) => {
-  try {
-    const player = await Player.findOne({ slug: req.params.slug });
-
-    if (!player) {
-      return res.status(404).json({
-        success: false,
-        message: 'Player not found',
-      });
-    }
-
-    res.json({
-      success: true,
-      data: player,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching player',
-      error: error.message,
-    });
-  }
-};
-
-// POST /api/players - Create player (admin)
-export const createPlayer = async (req, res) => {
-  try {
-    const player = new Player(req.body);
-    await player.save();
-
-    res.status(201).json({
-      success: true,
-      data: player,
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: 'Error creating player',
-      error: error.message,
-    });
-  }
-};
-
-// PUT /api/players/:id - Update player
-export const updatePlayer = async (req, res) => {
-  try {
-    const player = await Player.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
-
-    if (!player) {
-      return res.status(404).json({
-        success: false,
-        message: 'Player not found',
-      });
-    }
-
-    res.json({
-      success: true,
-      data: player,
-    });
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: 'Error updating player',
-      error: error.message,
-    });
-  }
-};
-
-// Admin cleanup
-// mode = 'nexon' (default): xóa Nexon + Alias + enrichment rỗng
-// mode = 'all': xóa sạch TẤT CẢ để fetch lại từ đầu
-export const cleanupData = async (req, res) => {
-  try {
-    const mode = req.body?.mode || 'nexon';
-    await Player.deleteMany({});
-    await PlayerAlias.deleteMany({});
-
-    if (mode === 'all') {
-      const r = await PlayerEnrichment.deleteMany({});
-      return res.json({ success: true, message: `Đã xóa SẠCH ${r.deletedCount} bản ghi. Sẵn sàng fetch lại từ đầu.` });
-    }
-
-    const r = await PlayerEnrichment.deleteMany({ overall: { $in: [0, null] }, source: 'fifaaddict-vn' });
-    res.json({ success: true, message: `Dọn dẹp xong: xóa Nexon/Alias + ${r.deletedCount} bản ghi rỗng.` });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-};

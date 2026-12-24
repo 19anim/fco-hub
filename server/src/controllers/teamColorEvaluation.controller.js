@@ -1,4 +1,4 @@
-import { fetchFifaAddictTeamColor } from '../services/fifaAddictSource.js';
+import { fetchTeamColor } from '../services/liveSource.js';
 import {
   validateTeamColorPayload,
   hashTeamColorPayload,
@@ -15,7 +15,7 @@ export async function evaluateTeamColor(req, res) {
 
   let fifaAddictResponse;
   try {
-    fifaAddictResponse = await fetchFifaAddictTeamColor(req.body);
+    fifaAddictResponse = await fetchTeamColor(req.body);
   } catch (error) {
     return res.status(502).json({ success: false, message: 'FIFAAddict team color service unavailable', error: error.message });
   }

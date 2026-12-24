@@ -34,13 +34,7 @@ test('escapes player search regex metacharacters', () => {
     buildEnrichmentSearchQuery('Ronaldo.*', '', {}),
     {
       source: 'fifaaddict-vn',
-      $and: [{
-        $or: [
-          { displayNameVi: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
-          { displayNameEn: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
-          { fullNameVi: { $regex: 'Ronaldo\\.\\*', $options: 'i' } },
-        ],
-      }],
+      $and: [{ searchKey: { $regex: 'ronaldo\\.\\*', $options: 'i' } }],
     }
   );
 });

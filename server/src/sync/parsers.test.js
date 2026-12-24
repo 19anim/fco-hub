@@ -9,6 +9,7 @@ import {
   parseSearchPayload,
   parseSeasonOptions,
   parseSpriteSheet,
+  parseTeamPayload,
 } from './parsers.js';
 
 const label = ({ servers = 'th vn kr cn', title, value, css }) =>
@@ -131,4 +132,12 @@ test('parseSearchPayload keeps id, UIC and the OVR that the filter uses', () => 
   assert.throws(() => parseSearchPayload(answer([{ uid: 'a', year: 100, ovr: 97 }]), '100'), /no UIC/);
   // An ignored season filter must not look like a small season.
   assert.throws(() => parseSearchPayload(answer([{ uid: 'a', uic: 'x', year: 200, ovr: 97 }]), '100'), /another season/);
+});
+
+test('parseTeamPayload reads the club names and skips the placeholder', () => {
+  assert.deepEqual(
+    parseTeamPayload('{"0":{"text":"▾ Đội"},"1":{"text":" Arsenal "},"2":{"name":"Chelsea"},"3":{"text":"Arsenal"}}'),
+    ['Arsenal', 'Chelsea']
+  );
+  assert.throws(() => parseTeamPayload('null'), { name: 'SourceFormatError' });
 });

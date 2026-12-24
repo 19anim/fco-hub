@@ -1,5 +1,5 @@
 // The only place that talks to FIFAAddict: token, speed limit, retries and the emergency stop.
-import { SourceFormatError, parseCardPayload, parseListPayload, parseSearchPayload } from './parsers.js';
+import { SourceFormatError, parseCardPayload, parseListPayload, parseSearchPayload, parseTeamPayload } from './parsers.js';
 
 // vn.fifaaddict.com does not resolve on every network; the main domain serves the same VN data.
 export const BASE_URL = 'https://fifaaddict.com';
@@ -224,6 +224,19 @@ export function createSourceClient({
         read: async (response) => parseSearchPayload(await response.text(), season),
       });
     },
+
+    listTeams(leagueSlug) {
+      const query = new URLSearchParams({ q: 'fo4info', league: leagueSlug, locale: 'vn' });
+      return request(`/api2?${query}`, { withToken: listToken.get, read: async (response) => parseTeamPayload(await response.text()) });
+    },
+
+    // The team colors of a squad, as the squad maker calculates them.
+    fetchTeamColor: (payload) => request('/fco-squadmaker/api_team_color.php', {
+      withToken: searchToken.get,
+      extraHeaders: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify(payload),
+      read: (response) => response.json(),
+    }),
 
     // Everything the source knows about one card. It also answers 401 for a card that no longer exists.
     async fetchCard(uid) {
