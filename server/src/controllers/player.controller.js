@@ -362,23 +362,17 @@ export const getPlayerMeta = async (req, res) => {
     const [dbSeasons, dbPositions, count, nexonMeta, fifaAddictSeasons, dbNations, dbLeagues, dbHiddenTraits, dbTopClubs] = await Promise.all([
       PlayerEnrichment.aggregate([
         { $match: { ...enrichmentMatch, seasonCode: { $nin: ['', null] } } },
-        {
-          $addFields: {
-            seasonSort: { $convert: { input: '$seasonCode', to: 'int', onError: 0, onNull: 0 } },
-            hasSeasonName: { $cond: [{ $eq: [{ $ifNull: ['$seasonName', ''] }, ''] }, 0, 1] },
-            hasSeasonImg: { $cond: [{ $eq: [{ $ifNull: ['$seasonImg', ''] }, ''] }, 0, 1] },
-          },
-        },
-        { $sort: { seasonSort: -1, hasSeasonName: -1, hasSeasonImg: -1 } },
+        // No $sort over all cards here: it exceeds the 32 MB the database allows for sorting.
+        // $max prefers any text over an empty or missing one.
         {
           $group: {
             _id: '$seasonCode',
-            seasonName: { $first: '$seasonName' },
-            seasonImg: { $first: '$seasonImg' },
-            seasonSort: { $first: '$seasonSort' },
+            seasonName: { $max: '$seasonName' },
+            seasonImg: { $max: '$seasonImg' },
             count: { $sum: 1 },
           },
         },
+        { $addFields: { seasonSort: { $convert: { input: '$_id', to: 'int', onError: 0, onNull: 0 } } } },
         { $sort: { seasonSort: -1, count: -1 } },
       ]),
       PlayerEnrichment.distinct('bestPosition', { ...enrichmentMatch, bestPosition: { $nin: ['', null] } }),
