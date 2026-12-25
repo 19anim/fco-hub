@@ -24,7 +24,7 @@ Các view nằm trong `client/src/fco/views/`:
 
 | Đường dẫn | View | Chức năng |
 |---|---|---|
-| `/players` (mặc định) | `DatabaseView` | Tìm và lọc cầu thủ: vị trí, mùa thẻ, OVR, lương, giá, giải/CLB/quốc gia, chân, kỹ năng, workrate, thể hình, danh tiếng, chỉ số, trait. Có sắp xếp, phân trang; bộ lọc lưu trên URL |
+| `/players` (mặc định) | `DatabaseView` | Tìm và lọc cầu thủ: vị trí, mùa thẻ, OVR, lương, giá, giải/CLB/quốc gia, chân, kỹ năng, workrate, thể hình, danh tiếng, chỉ số, trait. Có sắp xếp, phân trang, giờ reset giá từng thẻ; bộ lọc lưu trên URL |
 | `/players/:id` | `DetailView` | Chỉ số chi tiết theo vị trí, cấp thẻ, level, bonus team color, giờ reset giá và nút báo "Giá vừa đổi?", tab tính OVR huấn luyện, các mùa thẻ khác của cùng cầu thủ |
 | `/events` | `EventsView` | Sự kiện và tin tức còn hạn, chia nhóm sắp hết hạn / đang diễn ra / chưa rõ hạn, mở hàng loạt |
 | `/videos` | `VideosView` | Video YouTube và gợi ý mua sắm; nội dung lấy từ mục Monetization trong admin |

@@ -56,6 +56,22 @@ export function PriceResetLine({ cardId, reset }) {
   );
 }
 
+// The time in the player list. It keeps its own clock, so that the page around it does not redraw.
+export function PriceResetTime({ reset, variant = 'column' }) {
+  const now = useNow(15_000);
+  if (variant === 'badge') {
+    if (!reset) return null;
+    const { open, seconds } = getResetState(reset, now);
+    return (
+      <span className={`fco-reset-badge${open ? ' open' : ''}`} title={RESET_KINDS[reset.kind]?.title}>
+        <I.Clock size={11} aria-label="Giờ reset giá" />
+        {formatResetWindow(reset)} · {open ? 'đang reset' : `còn ${Math.ceil(seconds / 60)} phút`}
+      </span>
+    );
+  }
+  return reset ? <PriceResetCell reset={reset} now={now} /> : <span className="fco-num" style={{ color: 'var(--text-faint)' }}>—</span>;
+}
+
 // The column in a list of cards.
 export function PriceResetCell({ reset, now }) {
   if (!reset) return <div className="fco-reset-cell muted">Chưa có giờ reset</div>;
