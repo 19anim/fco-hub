@@ -23,6 +23,7 @@
 .fco-cmp-cell.stat.best { background: color-mix(in srgb, var(--accent-view) 8%, transparent); }
 .fco-cmp-best { display: inline-flex; margin-bottom: 5px; padding: 2px 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent-view) 18%, transparent); color: var(--accent-view); font-family: var(--mono); font-size: 9px; font-weight: 800; letter-spacing: .04em; }
 .fco-cmp-statline { display: flex; align-items: center; gap: 9px; }
+.fco-cmp-text { color: var(--text-dim); font-size: 13px; line-height: 1.45; }
 .fco-cmp-statval { min-width: 42px; font-family: var(--mono); font-size: 15px; font-weight: 800; }
 
 .fco-ops { display: flex; flex-direction: column; gap: 18px; }

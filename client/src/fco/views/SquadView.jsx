@@ -12,15 +12,13 @@ import { TeamColorStrip } from '../components/TeamColorStrip.jsx';
 import { DEFAULT_SALARY_CAP, MAX_SALARY_CAP, SQUAD_LEVEL_MAX, getLineAverages, getSquadLevelOvrBonus, getSquadSalaryTotal } from '../squadSummary.js';
 import { computeSquadBonuses } from '../teamColor.js';
 import { MIN_UPGRADE_LEVEL } from '../upgradeConfig.js';
+import { SQUAD_PATH, squadSearch } from '../squadLink.js';
+import { Button } from '../ui.jsx';
+import * as I from '../Icons.jsx';
 import MonetizationSlot from '../../components/monetization/MonetizationSlot.jsx';
 
-export default function SquadView() {
-  useDocumentMeta({
-    title: 'Đội hình',
-    description: 'Xây dựng và lưu đội hình FCOnline, tính toán chỉ số đồng đội và lương đội bóng.',
-    path: '/squad-maker',
-  });
-  const [squad, setSquad] = useState(() => loadSquad());
+// The squad with its salary, OVR and team colors. Shows the draft and, with readOnly, the squad of a link.
+export function SquadBoard({ squad, onSquadChange, readOnly = false, title, subtitle, actions, notice }) {
   const [salaryCap, setSalaryCap] = useState(DEFAULT_SALARY_CAP);
   const [isEditingSalaryCap, setIsEditingSalaryCap] = useState(false);
   const [teamGrade, setTeamGrade] = useState(MIN_UPGRADE_LEVEL);
@@ -75,18 +73,19 @@ export default function SquadView() {
 
   function handleSquadChange(next) {
     setActiveTeamColorFocus(null);
-    setSquad(next);
-    saveSquad(next);
+    onSquadChange(next);
   }
 
   return (
     <div className="fco-squad-view" style={{ '--accent-view': '#22d3ee' }}>
       <div className="fco-up-machine-head">
         <div>
-          <h2 className="fco-h2">Xây dựng đội hình</h2>
-          <p className="fco-sub">Chọn 11 cầu thủ đá chính, kéo thả để đổi vị trí và xem team color được kích hoạt.</p>
+          <h2 className="fco-h2">{title}</h2>
+          <p className="fco-sub">{subtitle}</p>
         </div>
+        {actions && <div className="fco-squad-head-actions">{actions}</div>}
       </div>
+      {notice}
 
       <div className="fco-squad-summary-strip">
         <div className={`fco-squad-summary-card fco-squad-summary-card--fp${isOverSalaryCap ? ' is-over-limit' : ''}`}>
@@ -179,6 +178,7 @@ export default function SquadView() {
       <SquadPitchEditor
         squad={squad}
         onChange={handleSquadChange}
+        readOnly={readOnly}
         perPlayerBonus={squadBonuses.perPlayer}
         ovrBonusBySlot={liveOvrBonusBySlot}
         defaultAddLevel={teamGrade}
@@ -194,5 +194,46 @@ export default function SquadView() {
         railBottom={<MonetizationSlot placement="squad_bottom" limit={1} className="fco-squad-rail-ad" />}
       />
     </div>
+  );
+}
+
+export default function SquadView() {
+  useDocumentMeta({
+    title: 'Đội hình',
+    description: 'Xây dựng và lưu đội hình FCOnline, tính toán chỉ số đồng đội và lương đội bóng.',
+    path: SQUAD_PATH,
+  });
+  const [squad, setSquad] = useState(() => loadSquad());
+  const [copied, setCopied] = useState(false);
+  const linkSearch = useMemo(() => squadSearch(squad), [squad]);
+
+  function handleSquadChange(next) {
+    setSquad(next);
+    saveSquad(next);
+  }
+
+  async function copyLink() {
+    const url = `${window.location.origin}${SQUAD_PATH}${linkSearch}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      window.prompt('Sao chép liên kết đội hình:', url);
+    }
+  }
+
+  return (
+    <SquadBoard
+      squad={squad}
+      onSquadChange={handleSquadChange}
+      title="Xây dựng đội hình"
+      subtitle="Chọn 11 cầu thủ đá chính, kéo thả để đổi vị trí và xem team color được kích hoạt."
+      actions={linkSearch && (
+        <Button variant="outline" size="sm" icon={copied ? I.Check : I.Share} onClick={copyLink}>
+          {copied ? 'Đã sao chép' : 'Sao chép liên kết'}
+        </Button>
+      )}
+    />
   );
 }

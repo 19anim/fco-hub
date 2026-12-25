@@ -188,7 +188,7 @@ export default function UpgradeView() {
             ))}
           </div>
           <div className="fco-up-particles" aria-hidden="true">
-            {BURST_PARTICLES.map((particle, index) => (
+            {BURST_PARTICLES.map((particle) => (
               <i
                 key={`${particle.x}-${particle.y}`}
                 className="fco-up-particle"

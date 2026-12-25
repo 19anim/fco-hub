@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { useAdminAuth } from '../contexts/AdminAuthContext';
 import './fco.css';
 import { LS_KEY } from './constants.js';
+import { MAX_COMPARE, COMPARE_PATH, compareSearch, idsFromCompareUrl } from './compareLink.js';
 import { useMetaQuery } from './queries.js';
+import { readSquadLink } from './squadLink.js';
 import { AssetProvider } from './assets/AssetProvider.jsx';
 import FaviconAsset from './assets/FaviconAsset.jsx';
 import FcoBrandLogo, { FCO_SITE_LOGO_URL } from './assets/FcoBrandLogo.jsx';
@@ -10,6 +12,7 @@ import DatabaseView from './views/DatabaseView.jsx';
 import EventsView from './views/EventsView.jsx';
 import UpgradeView from './views/UpgradeView.jsx';
 import SquadView from './views/SquadView.jsx';
+import SquadLinkView from './views/SquadLinkView.jsx';
 import SquadSharingCreateView from './views/SquadSharingCreateView.jsx';
 import SquadSharingView from './views/SquadSharingView.jsx';
 import SquadSharingListView from './views/SquadSharingListView.jsx';
@@ -36,7 +39,7 @@ const VIEW_PATHS = {
   upgrade: '/upgrade',
   squad: '/squad-maker',
   'squad-sharing-list': '/squad-sharing',
-  compare: '/compare',
+  compare: COMPARE_PATH,
   watchlist: '/watchlist',
 };
 
@@ -78,7 +81,7 @@ function parsePath(pathname = window.location.pathname, hash = window.location.h
   if (!first) return { view: 'db', param: null, legacyPath: '/players' };
   if (first === 'players') return { view: parts[1] ? 'detail' : 'db', param: parts.slice(1).join('/') || null, legacyPath: null };
   if (first === 'doi-hinh') return { view: 'squad', param: null, legacyPath: routeUrl('squad') };
-  if (first === 'squad-maker') return { view: 'squad', param: null, legacyPath: null };
+  if (first === 'squad-maker') return { view: 'squad', param: null, legacyPath: null, squadLink: readSquadLink() };
   if (first === 'squad-sharing') {
     if (!parts[1]) return { view: 'squad-sharing-list', param: null, legacyPath: null };
     if (parts[1] === 'new') return { view: 'squad-sharing-new', param: null, legacyPath: null };
@@ -95,7 +98,8 @@ function hasPermission(user, permission) {
 }
 
 function routeUrl(view, param = null, { keepSearch = false } = {}) {
-  const search = keepSearch ? window.location.search : '';
+  // The cards of a comparison are no player filter.
+  const search = keepSearch && window.location.pathname !== COMPARE_PATH ? window.location.search : '';
 
   if (view === 'detail' && param) {
     return `/players/${encodeURIComponent(param)}${search}`;
@@ -113,10 +117,12 @@ function routeUrl(view, param = null, { keepSearch = false } = {}) {
     return `/squad-sharing/new${search}`;
   }
 
-  return `${VIEW_PATHS[view] || '/players'}${search}`;
+  // The squad of a link is no player filter.
+  return `${VIEW_PATHS[view] || '/players'}${readSquadLink() ? '' : search}`;
 }
 
 function setPath(view, param = null) {
+  if (view === 'compare' && window.location.pathname === COMPARE_PATH) return;
   const keepSearch = view === 'db';
   const next = routeUrl(view, param, { keepSearch });
   const current = `${window.location.pathname}${window.location.search}`;
@@ -135,7 +141,7 @@ function loadPersisted() {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch { return {}; }
 }
 function savePersisted(s) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch { /* storage blocked or full */ }
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -149,7 +155,7 @@ export default function FcoApp() {
 
   const [route,      setRoute]      = useState(() => parsePath());
   const [watch,      setWatch]      = useState(persisted.watch || []);
-  const [compareIds, setCompareIds] = useState(persisted.compareIds || []);
+  const [compareIds, setCompareIds] = useState(() => idsFromCompareUrl() ?? persisted.compareIds ?? []);
   const [toast,      setToast]      = useState(null);
   const [navOpen,    setNavOpen]    = useState(false);
 
@@ -174,6 +180,12 @@ export default function FcoApp() {
 
   // Persist watch/compare
   useEffect(() => { savePersisted({ watch, compareIds }); }, [watch, compareIds]);
+
+  // The address of the comparison always names its cards, so it can be shared as it is.
+  useEffect(() => {
+    if (route.view !== 'compare') return;
+    window.history.replaceState(window.history.state, '', `${COMPARE_PATH}${compareSearch(compareIds)}`);
+  }, [route, compareIds]);
 
   // Toast auto-dismiss
   useEffect(() => {
@@ -223,9 +235,11 @@ export default function FcoApp() {
   }
 
   function addToCompare(id) {
-    setCompareIds(prev => prev.includes(id) ? prev : [...prev, id].slice(0, 4));
+    const isFull = !compareIds.includes(id) && compareIds.length >= MAX_COMPARE;
+    if (!isFull) setCompareIds(prev => prev.includes(id) ? prev : [...prev, id]);
     navigate('compare');
-    showToast('Đã thêm vào so sánh', 'success');
+    if (isFull) showToast(`Đã đủ ${MAX_COMPARE} cầu thủ, hãy bỏ bớt một người trước`);
+    else showToast('Đã thêm vào so sánh', 'success');
   }
 
   const { view, param } = route;
@@ -307,8 +321,18 @@ export default function FcoApp() {
         {activeView === 'upgrade' && (
           <UpgradeView onSelect={selectPlayer} />
         )}
-        {activeView === 'squad' && (
+        {activeView === 'squad' && !route.squadLink && (
           <SquadView />
+        )}
+        {activeView === 'squad' && route.squadLink && (
+          <SquadLinkView
+            link={route.squadLink}
+            onOpenDraft={() => navigate('squad')}
+            onUsed={() => {
+              navigate('squad');
+              showToast('Đã đưa đội hình vào bản nháp của bạn', 'success');
+            }}
+          />
         )}
         {activeView === 'squad-sharing-list' && (
           <SquadSharingListView

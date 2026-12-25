@@ -4,7 +4,6 @@ import { useDocumentMeta } from '../../hooks/useDocumentMeta.js';
 import { BACKEND_SEARCH_DEBOUNCE_MS, canRunBackendSearch, normalizeBackendSearch } from '../../utils/backendSearch.js';
 import { usePlayersQuery, useMetaQuery, useClubsByLeagueQuery } from '../queries.js';
 import { formatCoins, statColor, cleanName } from '../helpers.js';
-import { POS_GROUPS, SORTS, POSITIONS_META } from '../constants.js';
 import PlayerSearchForm from '../components/PlayerSearchForm.jsx';
 import {
   PlayerAvatar, OvrBox, PosPill, SeasonChip, TrustBadge,
@@ -182,9 +181,6 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
   const [sort,      setSort]      = useState(init.sort);
   const [page,      setPage]      = useState(init.page);
   const [pageSize,  setPageSize]  = useState(init.pageSize);
-  const [dense,     setDense]     = useState(false);
-
-  const [seasonSearch, setSeasonSearch] = useState('');
 
   const previousLeagueRef = useRef(undefined);
 
@@ -445,7 +441,7 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
       </div>
 
       {/* Rows */}
-      <div className={`fco-rows${dense ? ' dense' : ''}`}>
+      <div className="fco-rows">
         {loading
           ? Array.from({ length: Math.min(pageSize, 12) }).map((_, i) => <SkeletonRow key={i} />)
           : players.length === 0
@@ -556,8 +552,8 @@ function WorkRateGauge({ value, color, flip }) {
 
 // ── Player row ────────────────────────────────────────────────────────────────
 function PlayerRow({ player: p, isAdmin, watched, onToggleWatch, onClick }) {
-  if (!p || !p.name) return null; // Safety check for malformed data
   const { getAssetUrl } = useAssets();
+  if (!p || !p.name) return null; // Safety check for malformed data
   const footSpriteUrl = getAssetUrl('playerDetailAsset', 'foot') || FOOT_SPRITE_FALLBACK;
   const href = `/players/${encodeURIComponent(p.id)}`;
 

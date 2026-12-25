@@ -68,6 +68,18 @@ export async function fetchPlayers(params = {}) {
   };
 }
 
+// The server takes at most 100 ids per request.
+const IDS_PER_REQUEST = 100;
+
+export async function fetchPlayersByIds(ids) {
+  const requests = [];
+  for (let start = 0; start < ids.length; start += IDS_PER_REQUEST) {
+    requests.push(fetchPlayers({ ids: ids.slice(start, start + IDS_PER_REQUEST), pageSize: IDS_PER_REQUEST }));
+  }
+  const pages = await Promise.all(requests);
+  return pages.flatMap((page) => page.players).sort((a, b) => b.ovr - a.ovr);
+}
+
 export async function fetchPlayerDetail(id) {
   const res = await axios.get(`${BASE}/players/${id}/detail`);
   const { player, enrichment, relatedSeasons } = res.data.data;

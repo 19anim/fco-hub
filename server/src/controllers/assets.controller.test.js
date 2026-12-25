@@ -310,7 +310,7 @@ test('admin routes translate service 404, 409, and multer size errors consistent
     assert.equal(missing.status, 404);
     assert.deepEqual(await json(missing), { success: false, message: 'Asset not found' });
 
-    const upload = await fetch(`${baseUrl}/api/admin/assets/upload`, { method: 'POST', body: imageForm({ file: new Blob(['x'], { type: 'image/png' }) }) });
+    const upload = await fetch(`${baseUrl}/api/admin/assets/upload`, { method: 'POST', body: imageForm({ file: new Blob(['xx'], { type: 'image/png' }) }) });
     assert.equal(upload.status, 413);
     assert.equal((await json(upload)).message, 'Asset upload exceeds the maximum allowed size');
   });

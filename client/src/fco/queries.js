@@ -3,7 +3,7 @@ import axios from 'axios';
 import { API_BASE } from '../config/api.js';
 import { adminAssetsService } from '../services/adminAssets.js';
 import { canRunBackendSearch } from '../utils/backendSearch.js';
-import { fetchPlayers, fetchPlayerDetail, fetchMeta, fetchClubsByLeague, fetchEvents } from './api.js';
+import { fetchPlayers, fetchPlayersByIds, fetchPlayerDetail, fetchMeta, fetchClubsByLeague, fetchEvents } from './api.js';
 import { shouldLoadClubsForLeague } from './views/DatabaseView.filters.js';
 import {
   adminAssetDetailKey,
@@ -16,6 +16,7 @@ import {
   eventsKey,
   metaKey,
   playerDetailKey,
+  playersByIdsKey,
   playersKey,
   playerTableKey,
 } from './queryKeys.js';
@@ -38,6 +39,15 @@ export function usePlayersQuery(filters) {
     queryKey: playersKey(filters ?? {}),
     queryFn: () => fetchPlayers(filters),
     enabled: filters != null,
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function usePlayersByIdsQuery(ids) {
+  return useQuery({
+    queryKey: playersByIdsKey(ids),
+    queryFn: () => fetchPlayersByIds(ids),
+    enabled: ids.length > 0,
     placeholderData: (previous) => previous,
   });
 }

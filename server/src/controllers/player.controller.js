@@ -9,9 +9,6 @@ import { expandCards } from '../services/cardStore.js';
 import { priceResets } from '../services/priceResetStore.js';
 import { escapeRegex, hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
 
-// As many cards as one page can hold.
-const MAX_IDS = 100;
-
 function addNumberRange(query, field, min, max) {
   if (!min && !max) return;
   query[field] = {};
@@ -32,14 +29,16 @@ function getFifaAddictSeasonClassId(season) {
   return String(season?.className || '').match(/(?:^|\s)y(\d+)(?:\s|$)/)?.[1] || '';
 }
 
+const MAX_CARDS_PER_REQUEST = 100;
+
+// `?ids=a,b,c`. Malformed ids are skipped: a watchlist lives in the visitor's browser and may hold anything.
+function parseCardIds(value) {
+  const ids = String(value).split(',').map((id) => id.trim().toLowerCase()).filter((id) => /^[0-9a-f]{24}$/.test(id));
+  return [...new Set(ids)];
+}
+
 export function buildEnrichmentSearchQuery(search, seasonId, filters = {}) {
   const query = { source: 'fifaaddict-vn' };
-
-  if (filters.ids) {
-    // The page is found with an aggregation, which does not turn text into ids by itself.
-    const ids = String(filters.ids).split(',').filter((id) => /^[a-f\d]{24}$/i.test(id)).slice(0, MAX_IDS);
-    query._id = { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) };
-  }
 
   if (hasSearchText(search)) {
     const searchRegex = toFoldedSearchRegex(search);
@@ -217,12 +216,12 @@ export const getPlayers = async (req, res) => {
     } = req.query;
 
     const pageNum  = Math.max(1, Number(page));
-    const limitNum = Math.max(1, Math.min(100, Number(limit)));
+    const limitNum = Math.max(1, Math.min(MAX_CARDS_PER_REQUEST, Number(limit)));
     const skip     = (pageNum - 1) * limitNum;
 
     // Build enrichment query
     const enrichmentFilters = {
-      ids, position, minOverall, maxOverall,
+      position, minOverall, maxOverall,
       minPrice, maxPrice, minSalary, maxSalary,
       trait,
       league, nation, club, careerClub, preferredFoot, weakFoot, skillMoves, workRateAttack, workRateDefense,
@@ -232,6 +231,15 @@ export const getPlayers = async (req, res) => {
       minDefending, maxDefending, minPhysical, maxPhysical,
     };
     const enrichmentQuery = buildEnrichmentSearchQuery(search, seasonId, enrichmentFilters);
+
+    if (ids !== undefined) {
+      const cardIds = parseCardIds(ids);
+      if (cardIds.length > MAX_CARDS_PER_REQUEST) {
+        return res.status(400).json({ success: false, message: `At most ${MAX_CARDS_PER_REQUEST} ids per request` });
+      }
+      // aggregate() does not cast strings to ObjectId.
+      enrichmentQuery._id = { $in: cardIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    }
 
     // Exclude records with no stats
     if (!enrichmentQuery.overall) {

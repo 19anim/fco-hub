@@ -414,9 +414,6 @@
 .fco-reset-cell b { color: var(--text); font-size: 12px; font-weight: 600; }
 .fco-reset-cell b.open { color: var(--accent); }
 .fco-reset-cell.muted { color: var(--text-faint); font-family: inherit; }
-.fco-watch-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 8px; margin-bottom: 16px; }
-.fco-watch-sort { margin-left: auto; }
-.fco-watch-sort .fco-seg-btn { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
 
 @media (max-width: 640px) {
   /* The reset time gets its own line, so that the name keeps its room. */
@@ -424,5 +421,4 @@
   .fco-watch-row .fco-row-player { flex: 1 1 0; }
   .fco-watch-row .fco-row-chev { display: none; }
   .fco-watch-row .fco-reset-cell { order: 1; flex: 0 0 100%; flex-direction: row; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--border-soft); }
-  .fco-watch-sort { order: 1; margin-left: 0; }
 }
