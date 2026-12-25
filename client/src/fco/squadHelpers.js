@@ -626,7 +626,7 @@ export function saveSquad(squad) {
       bySlotId: squad?.bySlotId || {},
       customSlots,
     }));
-  } catch {}
+  } catch { /* storage blocked or full */ }
 }
 
 export function getFormationSlots(formationId) {

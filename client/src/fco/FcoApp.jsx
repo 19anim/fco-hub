@@ -141,7 +141,7 @@ function loadPersisted() {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch { return {}; }
 }
 function savePersisted(s) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch { /* storage blocked or full */ }
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────

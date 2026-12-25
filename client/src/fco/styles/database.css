@@ -23,7 +23,6 @@
 .fco-rowhead { display: flex; align-items: center; gap: 14px; padding: 0 14px 9px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-faint); border-bottom: 1px solid var(--border); }
 .fco-rows { display: flex; flex-direction: column; }
 .fco-row { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-bottom: 1px solid var(--border-soft); transition: background .1s; outline: none; }
-.fco-rows.dense .fco-row { padding: 6px 14px; }
 .fco-row:hover { background: var(--surface-2); }
 .fco-row:focus-within { background: var(--surface-2); }
 .fco-row-link { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; color: inherit; text-decoration: none; outline: none; }
