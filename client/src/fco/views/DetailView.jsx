@@ -6,6 +6,7 @@ import AdSenseUnit from '../../components/monetization/AdSenseUnit';
 import { statColor, cleanName, getSeason, getTrust } from '../helpers.js';
 import { PlayerAvatar, SeasonChip, TrustBadge, Button, EmptyState, PosPill } from '../ui.jsx';
 import { useAssets } from '../assets/AssetProvider.jsx';
+import { PriceResetLine } from '../components/PriceReset.jsx';
 import * as I from '../Icons.jsx';
 import { applyDetailBonuses, getDetailBonusModel } from './detailBonus.js';
 import { calculateTrainingOvr, getTrainingStats } from './trainingOvrConfig.js';
@@ -577,6 +578,7 @@ export default function DetailView({ id, isAdmin, watch, onToggleWatch, onBack, 
                   {p.salary > 0 && <span><I.Wallet size={12} />Lương <b>{p.salary}</b></span>}
                   {p.ovrBoost > 0 && <span>OVR boost <b>+{p.ovrBoost}</b></span>}
                 </div>
+                <PriceResetLine cardId={p.id} reset={p.priceReset} />
               </div>
 
               <div className="fa-player-art">

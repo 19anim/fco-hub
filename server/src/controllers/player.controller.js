@@ -6,6 +6,7 @@ import { toSeasonSprite } from '../services/seasonSprite.js';
 import { getNexonSeasons } from '../services/nexonMetadata.js';
 import { ensureCardDetail, fetchTeamsByLeague } from '../services/liveSource.js';
 import { expandCards } from '../services/cardStore.js';
+import { priceResets } from '../services/priceResetStore.js';
 import { escapeRegex, hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
 
 function addNumberRange(query, field, min, max) {
@@ -268,7 +269,7 @@ export const getPlayers = async (req, res) => {
     ]);
 
     // Build response — simplified, no more Player/Alias joins
-    const data = (await expandCards(enrichmentRows)).map(e => ({
+    const data = (await priceResets.attach(await expandCards(enrichmentRows))).map(e => ({
       _id: String(e._id),
       enrichment: e,
       // Compatibility fields for frontend if needed
@@ -480,7 +481,7 @@ export const getPlayerDetail = async (req, res) => {
     } catch (detailError) {
       // Serve cached data if live fetch fails
     }
-    [enrichment] = await expandCards([enrichment]);
+    [enrichment] = await priceResets.attach(await expandCards([enrichment]));
 
     res.json({
       success: true,

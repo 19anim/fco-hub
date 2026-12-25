@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import adminPriceResetRoutes from './adminPriceReset.routes.js';
 import adminSyncRoutes from './adminSync.routes.js';
 
 // Runs only the guards in front of the controller, so no DB or network is touched.
@@ -26,13 +27,15 @@ const manager = (permissions) => ({
   adminUser: { role: 'manager', permissions },
 });
 
-for (const [name, router, method, path] of [
-  ['POST /api/admin/sync/:job/run', adminSyncRoutes, 'post', '/:job/run'],
+for (const [name, router, method, path, permission] of [
+  ['POST /api/admin/sync/:job/run', adminSyncRoutes, 'post', '/:job/run', 'dataOps.run'],
+  ['PATCH /api/admin/price-resets/:season', adminPriceResetRoutes, 'patch', '/:season', 'priceResets.edit'],
+  ['PUT /api/admin/price-resets/:season/anchors/:uic', adminPriceResetRoutes, 'put', '/:season/anchors/:uic', 'priceResets.edit'],
 ]) {
-  test(`${name} requires the dataOps.run permission`, () => {
+  test(`${name} requires the ${permission} permission`, () => {
     assert.equal(runGuards(router, method, path, {}), 401);
-    assert.equal(runGuards(router, method, path, manager(['dataOps.view'])), 403);
-    assert.equal(runGuards(router, method, path, manager(['dataOps.run'])), 'allowed');
+    assert.equal(runGuards(router, method, path, manager([permission.replace(/\w+$/, 'view')])), 403);
+    assert.equal(runGuards(router, method, path, manager([permission])), 'allowed');
     assert.equal(
       runGuards(router, method, path, { adminUserId: 'o1', adminUser: { role: 'owner' } }),
       'allowed'

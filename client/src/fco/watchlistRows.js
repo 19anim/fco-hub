@@ -1,3 +1,4 @@
+import { sortByReset } from './priceReset.js';
 import { POSITIONS_META, resolvePositionCode } from './constants.js';
 
 export const WATCH_SORTS = [
@@ -9,6 +10,7 @@ export const WATCH_SORTS = [
   { value: 'salary_asc', label: 'Lương thấp → cao' },
   { value: 'name', label: 'Tên A → Z' },
   { value: 'newest', label: 'Mới theo dõi' },
+  { value: 'reset', label: 'Sắp reset giá' },
 ];
 
 export const WATCH_GROUPS = [
@@ -35,12 +37,13 @@ const comparers = {
 };
 
 // `watch` holds the ids in the order the visitor added them.
-export function buildWatchRows(players, watch, { sort, group }) {
+export function buildWatchRows(players, watch, { sort, group }, now) {
   const rows = group === 'all' ? [...players] : players.filter((player) => groupOf(player) === group);
   if (sort === 'newest') {
     const added = new Map(watch.map((id, index) => [id, index]));
     return rows.sort((a, b) => added.get(b.id) - added.get(a.id));
   }
+  if (sort === 'reset') return sortByReset(rows, now);
   return rows.sort(comparers[sort]);
 }
 

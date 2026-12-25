@@ -95,6 +95,22 @@ describe('WatchlistView', () => {
     expect(container.querySelectorAll('.fco-watch-price')).toHaveLength(2);
   });
 
+  it('puts the card that resets first on top, and says when nothing is known', async () => {
+    const minute = Math.floor(Date.now() / 60_000 + 7 * 60) % 120;
+    const reset = (item, offset) => {
+      const start = (minute + offset + 120) % 120;
+      return { ...item, enrichment: { ...item.enrichment, priceReset: { start, end: (start + 20) % 120, kind: 'estimated' } } };
+    };
+    const [top, low, back, keeper] = cards;
+    axios.get.mockResolvedValue({ data: { data: [top, reset(low, 40), reset(back, 10), reset(keeper, -5)] } });
+    await render(['keeper', 'low', 'top', 'back']);
+    await sortBy('reset');
+    expect(names()).toEqual(['Bắt Bóng', 'Đá Hậu Vệ', 'Low Card', 'Top Card']);
+    const cells = [...container.querySelectorAll('.fco-reset-cell')].map((cell) => cell.textContent);
+    expect(cells[0]).toContain('Đang reset');
+    expect(cells[3]).toBe('Chưa có giờ reset');
+  });
+
   it('keeps one line of players, also for side positions', async () => {
     await render(['keeper', 'low', 'top', 'back']);
     await click('Hậu vệ');

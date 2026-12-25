@@ -4,6 +4,8 @@ import { usePlayersByIdsQuery } from '../queries.js';
 import { cleanName, formatCoins } from '../helpers.js';
 import { WATCH_GROUPS, WATCH_SORTS, buildWatchRows, readWatchView, saveWatchView } from '../watchlistRows.js';
 import { PlayerAvatar, OvrBox, PosPill, SeasonChip, EmptyState, SkeletonRow, Button } from '../ui.jsx';
+import { useNow } from '../../hooks/useNow.js';
+import { PriceResetCell } from '../components/PriceReset.jsx';
 import * as I from '../Icons.jsx';
 
 export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
@@ -16,7 +18,8 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
   const { data, isLoading: loading, isError, isFetching, isPlaceholderData, refetch } = usePlayersByIdsQuery(watch);
   // A card just removed from the list is still in the previous answer while the new one loads.
   const players = (data ?? []).filter(p => watch.includes(p.id));
-  const rows = buildWatchRows(players, watch, view);
+  const now = useNow(15_000);
+  const rows = buildWatchRows(players, watch, view, now);
   const found = new Set(players.map(p => p.id));
   const gone = data && !isPlaceholderData ? watch.filter(id => !found.has(id)) : [];
 
@@ -91,7 +94,7 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
         {loading
           ? Array.from({ length: Math.min(watch.length, 6) }).map((_, i) => <SkeletonRow key={i} />)
           : rows.map(p => (
-              <div key={p.id} className="fco-row" role="button" tabIndex={0}
+              <div key={p.id} className="fco-row fco-watch-row" role="button" tabIndex={0}
                 onClick={() => onSelect(p.id)}
                 onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id); } }}>
                 <PlayerAvatar player={p} size={40} />
@@ -105,6 +108,7 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
                     </div>
                   </div>
                 </div>
+                <PriceResetCell reset={p.priceReset} now={now} />
                 <OvrBox value={p.ovr} pos={p.primaryPos} size="sm" />
                 <div className="fco-watch-nums">
                   {p.price > 0 && (

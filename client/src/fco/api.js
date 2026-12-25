@@ -90,6 +90,9 @@ export async function fetchPlayerDetail(id) {
   return { player: normalized, related };
 }
 
+// The visitor saw the price of this card change just now.
+export const reportPriceReset = (cardId) => axios.post(`${BASE}/price-resets/reports`, { cardId });
+
 export async function fetchMeta() {
   const res = await axios.get(`${BASE}/players/meta`);
   registerSeasonSprites(res.data?.seasons || []);
