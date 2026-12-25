@@ -10,13 +10,13 @@ import { createTestQueryClient } from '../../testUtils/queryClient.js';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), create: vi.fn() } }));
 
-const card = (id, name, overall, bestPosition = 'ST', salary = 20) => (
-  { _id: id, enrichment: { displayNameVi: name, overall, bestPosition, salary, seasonCode: '300' } }
+const card = (id, name, overall, bestPosition = 'ST', salary = 20, price = undefined) => (
+  { _id: id, enrichment: { displayNameVi: name, overall, bestPosition, salary, price, seasonCode: '300' } }
 );
 const cards = [
-  card('top', 'Top Card', 130, 'ST', 38),
+  card('top', 'Top Card', 130, 'ST', 38, 9000000),
   card('low', 'Low Card', 60, 'ST', 5),
-  card('back', 'Đá Hậu Vệ', 100, 'LCB', 21),
+  card('back', 'Đá Hậu Vệ', 100, 'LCB', 21, 500000),
   card('keeper', 'Bắt Bóng', 110, 'GK', 30),
 ];
 
@@ -84,6 +84,15 @@ describe('WatchlistView', () => {
     expect(names()).toEqual(['Bắt Bóng', 'Đá Hậu Vệ', 'Low Card', 'Top Card']);
     await sortBy('newest');
     expect(names()).toEqual(['Đá Hậu Vệ', 'Top Card', 'Low Card', 'Bắt Bóng']);
+  });
+
+  it('sorts by price with the cards of unknown price last', async () => {
+    await render(['keeper', 'top', 'back']);
+    await sortBy('price_asc');
+    expect(names()).toEqual(['Đá Hậu Vệ', 'Top Card', 'Bắt Bóng']);
+    await sortBy('price_desc');
+    expect(names()).toEqual(['Top Card', 'Đá Hậu Vệ', 'Bắt Bóng']);
+    expect(container.querySelectorAll('.fco-watch-price')).toHaveLength(2);
   });
 
   it('keeps one line of players, also for side positions', async () => {
