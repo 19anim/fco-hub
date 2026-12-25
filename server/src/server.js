@@ -23,6 +23,7 @@ import teamColorEvaluationRoutes from './routes/teamColorEvaluation.routes.js';
 import publicAssetsRoutes from './routes/publicAssets.routes.js';
 import adminAssetsRoutes from './routes/adminAssets.routes.js';
 import squadShareRoutes from './routes/squadShare.routes.js';
+import sitemapRoutes from './routes/sitemap.routes.js';
 import { bootstrapOwner } from './services/adminBootstrap.js';
 import { seedPlacements } from './services/seedPlacements.js';
 
@@ -93,6 +94,7 @@ app.use('/api/players', playerRoutes);
 app.use('/api/usage', usageRoutes);
 app.use('/api/team-colors', teamColorEvaluationRoutes);
 app.use('/api/squad-shares', squadShareRoutes);
+app.use('/api/sitemap', sitemapRoutes);
 
 // Health check routes
 app.get('/health', (req, res) => {

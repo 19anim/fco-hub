@@ -68,7 +68,8 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 - **Monetization công khai** (`/api/monetization`): feed theo placement, ghi hiển thị/click. Placement mặc định ở `services/seedPlacements.js`, ghi đè lại `page`, `supportedTypes` mỗi lần server khởi động; `label` và `defaultLimit` chỉ đặt lúc tạo, sau đó admin sửa được.
 - **Assets** (`/api/assets/public-map`): client đọc qua `AssetProvider`/`useAssets`. Danh mục hợp lệ ở `services/assetService.js`. Server cần biến môi trường Cloudinary mới khởi động được.
 - **Meta usage** (`/api/usage`): thống kê từ trận đấu Nexon, cần `NEXON_API_KEY`. Hiện không có trang nào dùng.
-- **Xem trước link**: `client/netlify/edge-functions/player-preview.js` chèn thẻ meta cho bot mạng xã hội ở `/players/:id`.
+- **Xem trước link**: `client/netlify/edge-functions/player-preview.js` chèn thẻ meta và `canonical` cho bot mạng xã hội và công cụ tìm kiếm ở `/players/:id`.
+- **Sitemap**: `client/public/sitemap.xml` là các trang chính (viết tay). `/sitemap-players.xml` là các trang cầu thủ, Netlify chuyển tiếp sang `/api/sitemap/players.xml`: không có `page` thì trả danh sách tệp, `?page=1` trả 10.000 thẻ. CDN giữ bản cũ 1 ngày.
 
 ## Quy ước
 

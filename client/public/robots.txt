@@ -3,3 +3,4 @@ Allow: /
 Disallow: /admin
 
 Sitemap: https://fcodaphim.netlify.app/sitemap.xml
+Sitemap: https://fcodaphim.netlify.app/sitemap-players.xml
