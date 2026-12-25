@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { v2 as cloudinary } from 'cloudinary';
 import mongoose from 'mongoose';
-import { configureCloudinary } from '../config/cloudinary.js';
+import { configureCloudinary, findCloudinaryProblem } from '../config/cloudinary.js';
 import Asset from '../models/Asset.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
@@ -75,7 +75,8 @@ async function runStages(assertHeld, progress = () => {}) {
 
   if (wants('seasons')) {
     progress({ message: 'Reading seasons and images' });
-    if (!dryRun) configureCloudinary(cloudinary);
+    // Most nights bring no new image, so wrong keys would stay unnoticed until a new season arrives.
+    const uploadProblem = dryRun ? '' : await findCloudinaryProblem(configureCloudinary(cloudinary));
     const store = createSeasonStore({ Season: FifaAddictSeason, Asset, sdk: cloudinary });
     try {
       report.seasons = await runSeasonStage({ client, store, dryRun });
@@ -83,6 +84,7 @@ async function runStages(assertHeld, progress = () => {}) {
       // The card list can still be updated with the seasons that are already known.
       report.seasons = { problems: [hideDatabase(error.message)] };
     }
+    if (uploadProblem) report.seasons.problems.push(uploadProblem);
     console.log('Seasons', JSON.stringify(report.seasons, null, 2));
   }
   if (wants('players')) {
