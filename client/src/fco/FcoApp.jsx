@@ -3,6 +3,7 @@ import { useAdminAuth } from '../contexts/AdminAuthContext';
 import './fco.css';
 import { LS_KEY } from './constants.js';
 import { useMetaQuery } from './queries.js';
+import { readSquadLink } from './squadLink.js';
 import { AssetProvider } from './assets/AssetProvider.jsx';
 import FaviconAsset from './assets/FaviconAsset.jsx';
 import FcoBrandLogo, { FCO_SITE_LOGO_URL } from './assets/FcoBrandLogo.jsx';
@@ -10,6 +11,7 @@ import DatabaseView from './views/DatabaseView.jsx';
 import EventsView from './views/EventsView.jsx';
 import UpgradeView from './views/UpgradeView.jsx';
 import SquadView from './views/SquadView.jsx';
+import SquadLinkView from './views/SquadLinkView.jsx';
 import SquadSharingCreateView from './views/SquadSharingCreateView.jsx';
 import SquadSharingView from './views/SquadSharingView.jsx';
 import SquadSharingListView from './views/SquadSharingListView.jsx';
@@ -78,7 +80,7 @@ function parsePath(pathname = window.location.pathname, hash = window.location.h
   if (!first) return { view: 'db', param: null, legacyPath: '/players' };
   if (first === 'players') return { view: parts[1] ? 'detail' : 'db', param: parts.slice(1).join('/') || null, legacyPath: null };
   if (first === 'doi-hinh') return { view: 'squad', param: null, legacyPath: routeUrl('squad') };
-  if (first === 'squad-maker') return { view: 'squad', param: null, legacyPath: null };
+  if (first === 'squad-maker') return { view: 'squad', param: null, legacyPath: null, squadLink: readSquadLink() };
   if (first === 'squad-sharing') {
     if (!parts[1]) return { view: 'squad-sharing-list', param: null, legacyPath: null };
     if (parts[1] === 'new') return { view: 'squad-sharing-new', param: null, legacyPath: null };
@@ -113,7 +115,8 @@ function routeUrl(view, param = null, { keepSearch = false } = {}) {
     return `/squad-sharing/new${search}`;
   }
 
-  return `${VIEW_PATHS[view] || '/players'}${search}`;
+  // The squad of a link is no player filter.
+  return `${VIEW_PATHS[view] || '/players'}${readSquadLink() ? '' : search}`;
 }
 
 function setPath(view, param = null) {
@@ -307,8 +310,18 @@ export default function FcoApp() {
         {activeView === 'upgrade' && (
           <UpgradeView onSelect={selectPlayer} />
         )}
-        {activeView === 'squad' && (
+        {activeView === 'squad' && !route.squadLink && (
           <SquadView />
+        )}
+        {activeView === 'squad' && route.squadLink && (
+          <SquadLinkView
+            link={route.squadLink}
+            onOpenDraft={() => navigate('squad')}
+            onUsed={() => {
+              navigate('squad');
+              showToast('Đã đưa đội hình vào bản nháp của bạn', 'success');
+            }}
+          />
         )}
         {activeView === 'squad-sharing-list' && (
           <SquadSharingListView
