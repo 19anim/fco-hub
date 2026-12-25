@@ -24,10 +24,11 @@ export async function seedPlacements() {
   try {
     await MonetizationPlacement.deleteMany({ key: { $in: LEGACY_KEYS } });
     await Promise.all(
-      DEFAULTS.map(({ key, ...rest }) =>
+      DEFAULTS.map(({ key, label, defaultLimit, ...rest }) =>
         MonetizationPlacement.updateOne(
           { key },
-          { $set: rest },
+          // Admins edit the label and the limit on the Placements page: only set them once.
+          { $set: rest, $setOnInsert: { label, defaultLimit } },
           { upsert: true }
         )
       )

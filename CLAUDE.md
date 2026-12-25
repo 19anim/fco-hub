@@ -64,7 +64,7 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 - **Sự kiện** (`/api/events`): `.github/workflows/sync-events.yml` quét mỗi 2 giờ bằng `npm run sync:events` (`sync/eventsCli.js`, `fcoCrawler.js`, `eventScanSync.js`; `-- --dry-run` chỉ in kết quả). Cần Chromium vì nhiều trang sự kiện chỉ hiện ngày trong popup, nên web server không tự quét nữa. Ngày lưu dạng 0 giờ UTC của ngày Việt Nam (`vietnamDay`). Sự kiện vắng mặt 2 lần quét đầy đủ liên tiếp sẽ bị ẩn; lần quét thiếu trang thì không tính.
 - **Gọi FIFAAddict**: chỉ qua `sync/sourceClient.js` (token, tốc độ, thử lại). Phần server còn gọi khi có khách xem nằm ở `services/liveSource.js`: chi tiết còn thiếu, team color, đội theo giải. Server không tự chạy job nào.
 - **Team color** (`/api/team-colors/evaluate`): gọi FIFAAddict rồi lưu kết quả vào `TeamColorCatalog` và `TeamColorObservation`.
-- **Monetization công khai** (`/api/monetization`): feed theo placement, ghi hiển thị/click. Placement mặc định ở `services/seedPlacements.js`, ghi đè lại `label`, `supportedTypes`, `defaultLimit` mỗi lần server khởi động.
+- **Monetization công khai** (`/api/monetization`): feed theo placement, ghi hiển thị/click. Placement mặc định ở `services/seedPlacements.js`, ghi đè lại `page`, `supportedTypes` mỗi lần server khởi động; `label` và `defaultLimit` chỉ đặt lúc tạo, sau đó admin sửa được.
 - **Assets** (`/api/assets/public-map`): client đọc qua `AssetProvider`/`useAssets`. Danh mục hợp lệ ở `services/assetService.js`. Server cần biến môi trường Cloudinary mới khởi động được.
 - **Meta usage** (`/api/usage`): thống kê từ trận đấu Nexon, cần `NEXON_API_KEY`. Hiện không có trang nào dùng.
 - **Xem trước link**: `client/netlify/edge-functions/player-preview.js` chèn thẻ meta cho bot mạng xã hội ở `/players/:id`.
@@ -75,6 +75,8 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 - Ô tìm kiếm gọi backend dùng `utils/backendSearch.js` (tối thiểu 2 ký tự) và `useDebouncedValue`.
 - Mỗi view gọi `useDocumentMeta` để đặt tiêu đề và thẻ SEO.
 - Vị trí lệch bên (LCB, RCM, LS...) quy về vị trí gốc bằng `resolvePositionCode` trong `fco/constants.js`.
+- Quyền admin mới: thêm vào `client/src/components/admin/adminPermissions.js` để cấp được cho manager.
+- `.github/workflows/test.yml` chạy test cả hai phía và build client cho mỗi PR.
 - Route ghi dữ liệu phải có `adminAuth` và `requirePermission(...)`; `server/src/routes/writeRouteAuth.test.js` kiểm tra route chạy job; thêm route ghi thì thêm vào đó.
 - Thêm vị trí quảng cáo: sửa `seedPlacements.js`, `livePlacements.js` và `adPlacementShapes.js`.
 - CSS trang công khai ở `client/src/fco/styles/`; admin dùng Tailwind.
@@ -87,6 +89,4 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 
 ## Vấn đề đã biết (ghi nhận 2026-12-24; sửa xong thì xoá dòng tương ứng)
 
-- Label và Default Limit sửa ở trang Placements bị `seedPlacements.js` ghi đè khi server khởi động lại (trạng thái bật/tắt thì giữ nguyên).
-- Các quyền `assets.*` thiếu trong `EditPermissionsModal.jsx`, nên không cấp được cho manager từ màn hình này.
-- Test đang hỏng sẵn: 1 ở client (`AssetsPage.test.jsx`, thiếu `AssetProvider`). `npm run lint` báo 37 lỗi.
+- `npm run lint` ở client báo 37 lỗi.

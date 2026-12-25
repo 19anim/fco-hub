@@ -1,17 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { adminUsersService } from '../../services/adminUsers';
-
-const ALL_PERMISSIONS = [
-  'monetization.view', 'monetization.create', 'monetization.edit',
-  'monetization.publish', 'monetization.archive',
-  'placements.view', 'placements.edit',
-  'users.view', 'users.create', 'users.edit', 'users.disable',
-  'dataOps.view', 'dataOps.run',
-  'analytics.view', 'auditLog.view',
-  'settings.view', 'settings.edit',
-  'squadSharing.create', 'squadSharing.edit', 'squadSharing.delete',
-];
+import { ALL_PERMISSIONS } from './adminPermissions.js';
 
 export default function CreateManagerModal({ onClose, onCreated }) {
   const [name, setName] = useState('');
