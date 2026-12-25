@@ -10,6 +10,9 @@ export const MIN_REPORTERS = 3;
 // How far an anchor may be from the line between its neighbours, and how many anchors may be wrong.
 const TOLERANCE = 2;
 const MAX_WRONG = 0.2;
+// With this many anchors, a season with jumps or more wrong anchors can be judged as well.
+const MANY_ANCHORS = 12;
+const MAX_STEP = 60;
 const VIETNAM_OFFSET = 7 * 60;
 
 const toMinute = (value) => ((Math.round(value) % CYCLE) + CYCLE) % CYCLE;
@@ -61,9 +64,61 @@ function minuteAt(line, rank) {
   return next > 0 ? between(line[next - 1], line[next], rank) : between(line[0], line.at(-1), rank);
 }
 
+// The longest row of anchors whose minutes never go back, within one cycle. Unlike a line, it may
+// have jumps: some seasons were released in several parts.
+function longestRise(points) {
+  let best = [];
+  for (let first = 0; first < points.length - best.length; first += 1) {
+    const ends = [{ length: 1, minute: points[first].minute, from: -1 }];
+    for (let index = 1; first + index < points.length; index += 1) {
+      const { minute } = points[first + index];
+      ends.push(null);
+      for (let from = 0; from < index; from += 1) {
+        const end = ends[from];
+        if (!end) continue;
+        const step = toMinute(minute - end.minute + 1) - 1; // one minute back is only rounding
+        const next = { length: end.length + 1, minute: end.minute + step, from };
+        const fits = step <= MAX_STEP && next.minute - points[first].minute < CYCLE - 1;
+        const current = ends[index];
+        if (fits && (!current || next.length > current.length || (next.length === current.length && next.minute < current.minute))) ends[index] = next;
+      }
+    }
+    ends.forEach((end, index) => {
+      if (!end || end.length <= best.length) return;
+      best = [];
+      for (let at = index; at !== -1; at = ends[at].from) best.unshift({ ...points[first + at], minute: ends[at].minute });
+    });
+  }
+  return best;
+}
+
+// Hides each anchor in turn and guesses it from the others. Returns the errors in minutes.
+const hiddenErrors = (points) => points.map(({ rank, minute }, index) => {
+  const line = longestRise(points.toSpliced(index, 1));
+  return Math.abs(distance(toMinute(riseAt(line, rank)), minute));
+});
+
+// Before the first and after the last anchor nothing says how the row goes on, so it stays flat.
+function riseAt(line, rank) {
+  if (rank <= line[0].rank) return line[0].minute;
+  return rank >= line.at(-1).rank ? line.at(-1).minute : minuteAt(line, rank);
+}
+
+// 'reliable' when a hidden card is nearly always found within 5 minutes, 'rough' within 10.
+function judgeRise(errors) {
+  const within = (minutes) => errors.filter((error) => error <= minutes).length / errors.length;
+  if (within(5) >= 0.8) return 'reliable';
+  return within(10) >= 0.75 ? 'rough' : 'mismatch';
+}
+
 // `cards`: { key, playerId }; `anchors`: { key, minute, source }. Returns the window of every card
 // that is known, and how far each anchor is from the line of the others.
-export function scheduleSeason(cards, anchors) {
+// With `perCard` the season follows no order: every anchor only speaks for its own card.
+export function scheduleSeason(cards, anchors, { perCard = false } = {}) {
+  if (perCard) {
+    const windows = new Map(anchors.map(({ key, minute, source }) => [key, toWindow(minute, source === 'admin' ? 'measured' : 'reference')]));
+    return { windows, status: 'perCard', errors: new Map() };
+  }
   const ordered = byPlayerId(cards);
   const ranks = new Map(ordered.map((card, rank) => [card.key, rank]));
 
@@ -78,17 +133,27 @@ export function scheduleSeason(cards, anchors) {
     const inside = others.some((point) => point.rank < rank) && others.some((point) => point.rank > rank);
     if (inside) errors.set(key, Math.abs(distance(toMinute(minuteAt(others, rank)), minute)));
   }
-  // In some seasons all cards are refreshed at about the same minute.
-  const rising = line.length > 1 && line.at(-1).minute >= line[0].minute - TOLERANCE;
-  const reliable = line.length >= MIN_ANCHORS && rising && lineErrors(line).every((error) => error <= TOLERANCE);
+  // In some seasons all cards are refreshed at about the same minute, and none takes a whole cycle.
+  const span = line.length > 1 ? line.at(-1).minute - line[0].minute : 0;
+  const rising = span >= -TOLERANCE && span < CYCLE;
+  let status = line.length >= MIN_ANCHORS && rising && lineErrors(line).every((error) => error <= TOLERANCE) ? 'reliable' : 'mismatch';
+  let find = (rank) => minuteAt(line, rank);
+  if (status === 'mismatch' && points.length >= MANY_ANCHORS) {
+    const hidden = hiddenErrors(points);
+    status = judgeRise(hidden);
+    const rise = longestRise(points);
+    find = (rank) => riseAt(rise, rank);
+    hidden.forEach((error, index) => errors.set(points[index].key, error));
+  }
+  if (points.length < MIN_ANCHORS) status = 'few';
 
   const windows = new Map();
-  if (reliable) ordered.forEach((card, rank) => windows.set(card.key, toWindow(minuteAt(line, rank), 'estimated')));
+  const kind = { reliable: 'estimated', rough: 'rough' }[status];
+  if (kind) ordered.forEach((card, rank) => windows.set(card.key, toWindow(find(rank), kind)));
   // What an admin saw in the game counts more than the line. A reference is only as good as the line.
   for (const { key, minute, source } of anchors) {
     if (source === 'admin') windows.set(key, toWindow(minute, 'measured'));
   }
-  const status = reliable ? 'reliable' : points.length < MIN_ANCHORS ? 'few' : 'mismatch';
   return { windows, status, errors };
 }
 

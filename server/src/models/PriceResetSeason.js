@@ -12,6 +12,8 @@ const anchorSchema = new mongoose.Schema({
 const priceResetSeasonSchema = new mongoose.Schema({
   _id: { type: String }, // season code
   anchors: { type: [anchorSchema], default: [] },
+  // The season follows no order, so each anchor only speaks for its own card.
+  perCard: { type: Boolean, default: false },
   hidden: { type: Boolean, default: false },
 }, { timestamps: true, versionKey: false });
 

@@ -10,6 +10,12 @@ Cho biết giá của một thẻ đổi vào khung giờ nào (chu kỳ 2 giờ
 - Có mùa không theo quy luật này. Vì vậy mỗi thẻ mốc được kiểm tra bằng các mốc bên cạnh (lệch tối đa 2 phút). Được bỏ tối đa 20% số mốc bị sai; vẫn không khớp thì không suy ra gì, chỉ hiện các thẻ do admin nhập.
 - Không có nguồn chính thức. Giao diện luôn ghi rõ là số tham khảo.
 
+## Mùa khó
+
+- Từ 12 mốc trở lên, mùa trượt phép thử trên được thử lại bằng **chuỗi tăng dài nhất**: chịu được bậc nhảy (mùa phát hành nhiều đợt) và nhiều mốc sai hơn.
+- Mỗi mốc lần lượt được giấu đi rồi đoán lại. Từ 80% mốc lệch không quá 5 phút là `estimated`; từ 75% lệch không quá 10 phút là `rough`; còn lại không tính.
+- Có mùa không theo thứ tự ID chút nào (các mùa TOTY). Đặt `perCard: true` cho mùa đó: mỗi mốc chỉ dùng cho đúng thẻ của nó, ghi nhãn `reference`.
+
 ## Số liệu ban đầu (2026-12-25)
 
 - Mốc `reference`: đọc 4–10 thẻ rải đều theo ID mỗi mùa ở một trang cộng đồng. Đọc 110 mùa, chỉ nạp những mùa khớp quy luật.
@@ -28,8 +34,9 @@ Phút trong chu kỳ là số 0–119: 0–59 là giờ chẵn, 60–119 là gi�
 
 1. `measured`: thẻ mốc do admin nhập.
 2. `estimated`: suy ra từ thẻ mốc. Mốc `reference` chỉ dùng để suy ra, không hiện nguyên giá trị.
-3. `reported`: ít nhất 3 người báo, lệch nhau không quá 20 phút.
-4. Không đủ căn cứ thì không hiện gì.
+3. `rough`, rồi `reference` (xem "Mùa khó").
+4. `reported`: ít nhất 3 người báo, lệch nhau không quá 20 phút.
+5. Không đủ căn cứ thì không hiện gì.
 
 ## Giao diện
 

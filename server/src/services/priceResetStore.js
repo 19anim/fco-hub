@@ -32,7 +32,7 @@ export function createPriceResetStore({
       cards: rows,
       anchors,
       hidden: Boolean(season?.hidden),
-      ...scheduleSeason(rows, anchors.map(({ uic, minute, source }) => ({ key: uic, minute, source }))),
+      ...scheduleSeason(rows, anchors.map(({ uic, minute, source }) => ({ key: uic, minute, source })), { perCard: season?.perCard }),
     };
   }
 

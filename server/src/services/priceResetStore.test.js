@@ -5,7 +5,7 @@ import { createPriceResetStore } from './priceResetStore.js';
 const lean = (value) => ({ lean: async () => value, sort: () => ({ lean: async () => value }) });
 const ID = 'a'.repeat(24);
 
-function setup({ hidden = false, reports = [], recent = 0, exists = true, now = () => new Date('2026-12-25T19:57:00+07:00') } = {}) {
+function setup({ hidden = false, perCard = false, reports = [], recent = 0, exists = true, now = () => new Date('2026-12-25T19:57:00+07:00') } = {}) {
   const cards = [0, 1, 2, 3].map((index) => ({ _id: `c${index}`, seasonCode: 'S', uic: `u${index}` }));
   const anchors = [[0, 10], [1, 20], [3, 40]].map(([index, minute]) => ({ uic: `u${index}`, minute, source: 'reference' }));
   const calls = { cards: 0, writes: [], reports: [] };
@@ -14,7 +14,7 @@ function setup({ hidden = false, reports = [], recent = 0, exists = true, now = 
     Card: { find: () => { calls.cards += 1; return lean(cards); }, exists: async () => exists },
     GameId: { find: () => lean(cards.map(({ uic }, index) => ({ _id: uic, playerId: index + 1 }))) },
     Season: {
-      findById: (code) => lean(code === 'S' ? { _id: 'S', anchors, hidden } : null),
+      findById: (code) => lean(code === 'S' ? { _id: 'S', anchors, hidden, perCard } : null),
       updateOne: async (...args) => { calls.writes.push(args); },
     },
     Report: {
@@ -44,6 +44,12 @@ test('reports are only used for cards without a window', async () => {
   const rows = await store.attach([cards[0], other]);
   assert.deepEqual(calls.reports[0], { card: { $in: ['x'] } });
   assert.equal(rows[1].priceReset.kind, 'reported');
+});
+
+test('a season without order only shows the cards that were read', async () => {
+  const { store, cards } = setup({ perCard: true });
+  const rows = await store.attach(cards);
+  assert.deepEqual(rows.map((card) => card.priceReset?.kind), ['reference', 'reference', undefined, 'reference']);
 });
 
 test('a hidden season shows nothing', async () => {

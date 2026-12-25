@@ -64,6 +64,35 @@ test('the error of an anchor is right when its neighbours are more than an hour 
   assert.equal(errors.get('u50'), 0);
 });
 
+test('many anchors also give the times of a season with jumps and wrong anchors', () => {
+  const minuteOf = (index) => (index < 50 ? 20 + index / 2 : 70 + (index - 50) / 2);
+  const anchors = Array.from({ length: 26 }, (_, index) => anchor(index * 4, Math.round(minuteOf(index * 4))));
+  anchors[3].minute = 110;
+  anchors[17].minute = 5;
+  anchors[21].minute = 40;
+  const { windows, status } = scheduleSeason(cards, anchors);
+  assert.equal(status, 'reliable');
+  assert.ok(Math.abs(windows.get('u13').start - minuteOf(13)) <= 1);
+  assert.ok(Math.abs(windows.get('u86').start - minuteOf(86)) <= 1);
+  assert.equal(windows.get('u86').kind, 'estimated');
+});
+
+test('a season with noisy anchors is only rough, and one without order gives nothing', () => {
+  const noisy = Array.from({ length: 26 }, (_, index) => anchor(index * 4, 20 + index * 3 + [0, 7, -6, 3][index % 4]));
+  const { windows, status } = scheduleSeason(cards, noisy);
+  assert.equal(status, 'rough');
+  assert.equal(windows.get('u50').kind, 'rough');
+  const random = Array.from({ length: 26 }, (_, index) => anchor(index * 4, (index * 47) % 120));
+  assert.equal(scheduleSeason(cards, random).status, 'mismatch');
+  assert.equal(scheduleSeason(cards, random).windows.size, 0);
+});
+
+test('a season without order can show the cards that were read one by one', () => {
+  const { windows, status } = scheduleSeason(cards, [anchor(1, 5), anchor(2, 90, 'admin')], { perCard: true });
+  assert.equal(status, 'perCard');
+  assert.deepEqual([...windows], [['u1', { start: 5, end: 25, kind: 'reference' }], ['u2', { start: 90, end: 110, kind: 'measured' }]]);
+});
+
 test('two anchors are not enough, and a card without player id stays unknown', () => {
   assert.equal(scheduleSeason(cards, [anchor(0, 1), anchor(100, 9)]).status, 'few');
   const { windows } = scheduleSeason([...cards, { key: 'new' }], [anchor(0, 0), anchor(50, 25), anchor(100, 50)]);
