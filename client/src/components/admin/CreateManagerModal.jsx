@@ -8,6 +8,7 @@ const ALL_PERMISSIONS = [
   'placements.view', 'placements.edit',
   'users.view', 'users.create', 'users.edit', 'users.disable',
   'dataOps.view', 'dataOps.run',
+  'priceResets.view', 'priceResets.edit',
   'analytics.view', 'auditLog.view',
   'settings.view', 'settings.edit',
   'squadSharing.create', 'squadSharing.edit', 'squadSharing.delete',

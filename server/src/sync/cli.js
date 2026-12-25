@@ -1,6 +1,6 @@
-// npm run sync                                  update seasons, the card list of every season, UICs, then card details
+// npm run sync                                  update seasons, the card list of every season, UICs, game ids, then card details
 // npm run sync -- --dry-run                     show what that would change, write nothing
-//   --stage=seasons|players|uic|details         only one of them
+//   --stage=seasons|players|uic|ids|details     only one of them
 //   --seasons=live,24                           only these seasons (players stage)
 //   --force                                     also seasons that were scanned in the last 12 hours;
 //                                               with --stage=uic: also check the cards that have a UIC
@@ -17,14 +17,18 @@ import { configureCloudinary, findCloudinaryProblem } from '../config/cloudinary
 import Asset from '../models/Asset.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
+import PlayerGameId from '../models/PlayerGameId.js';
+import PriceResetSeason from '../models/PriceResetSeason.js';
 import SyncLock from '../models/SyncLock.js';
 import SyncRun from '../models/SyncRun.js';
 import { saveCards } from '../services/cardStore.js';
 import { createDetailStore } from './detailStore.js';
+import { createGameIdClient, createGameIdStore } from './gameIdStore.js';
 import { createPlayerStore } from './playerStore.js';
 import { createSeasonStore } from './seasonStore.js';
 import { createSourceClient } from './sourceClient.js';
 import { runDetailStage } from './stages/details.js';
+import { runGameIdStage } from './stages/gameIds.js';
 import { runPlayerStage } from './stages/players.js';
 import { runSeasonStage } from './stages/seasons.js';
 import { runUicStage } from './stages/uic.js';
@@ -33,7 +37,7 @@ import { runSession } from './syncSession.js';
 import { createUicStore } from './uicStore.js';
 
 const REPORT_DIR = fileURLToPath(new URL('../../reports/sync/', import.meta.url));
-const STAGES = ['seasons', 'players', 'uic', 'details'];
+const STAGES = ['seasons', 'players', 'uic', 'ids', 'details'];
 const DETAILS_PER_LINE = 500;
 
 const { values } = parseArgs({
@@ -117,6 +121,18 @@ async function runStages(assertHeld, progress = () => {}) {
     console.log('\nUIC');
     console.table(report.uic.totals);
     if (report.uic.aborted) console.log(`Stopped early: ${report.uic.aborted}`);
+  }
+  if (wants('ids')) {
+    progress({ message: 'Reading game ids' });
+    report.ids = await runGameIdStage({
+      client: createGameIdClient(),
+      store: createGameIdStore({ Card: PlayerEnrichment, GameId: PlayerGameId, ResetSeason: PriceResetSeason, assertHeld }),
+      dryRun,
+      shouldStop,
+    });
+    console.log('\nGame ids');
+    console.table(report.ids.totals);
+    if (report.ids.aborted) console.log(`Stopped early: ${report.ids.aborted}`);
   }
   if (wants('details')) {
     report.details = await runDetailStage({

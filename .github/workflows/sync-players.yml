@@ -13,7 +13,7 @@ on:
         description: What to update
         type: choice
         default: all
-        options: [all, seasons, players, uic, details]
+        options: [all, seasons, players, uic, ids, details]
       dry_run:
         description: Only report, write nothing
         type: boolean

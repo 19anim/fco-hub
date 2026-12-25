@@ -12,6 +12,7 @@ import MonetizationListPage from './pages/admin/MonetizationListPage';
 import MonetizationEditPage from './pages/admin/MonetizationEditPage';
 import PlacementsPage from './pages/admin/PlacementsPage';
 import DataOpsPage from './pages/admin/DataOpsPage';
+import PriceResetsPage from './pages/admin/PriceResetsPage';
 import AnalyticsPage from './pages/admin/AnalyticsPage';
 import AuditLogPage from './pages/admin/AuditLogPage';
 import SettingsPage from './pages/admin/SettingsPage';
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="monetization/:id" element={<MonetizationEditPage />} />
             <Route path="placements" element={<PlacementsPage />} />
             <Route path="data-ops" element={<DataOpsPage />} />
+            <Route path="price-resets" element={<PriceResetsPage />} />
             <Route path="assets" element={<AssetsPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="audit-log" element={<AuditLogPage />} />

@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cycleMinute, cycleNumber, scheduleSeason, suggestAnchors, windowFromReports } from './priceReset.js';
+
+const cards = Array.from({ length: 101 }, (_, index) => ({ key: `u${index}`, playerId: 1000 + index * 7 }));
+const anchor = (index, minute, source = 'reference') => ({ key: `u${index}`, minute, source });
+
+test('the windows of a season follow from a few anchors', () => {
+  const { windows, status } = scheduleSeason([...cards].reverse(), [anchor(100, 60), anchor(0, 10), anchor(50, 35)]);
+  assert.equal(status, 'reliable');
+  assert.deepEqual(windows.get('u20'), { start: 20, end: 40, kind: 'estimated' });
+  assert.equal(windows.size, 101);
+});
+
+test('a season may run past the end of the cycle', () => {
+  const { windows, status } = scheduleSeason(cards, [anchor(0, 100), anchor(50, 115), anchor(100, 10)]);
+  assert.equal(status, 'reliable');
+  assert.deepEqual(windows.get('u80'), { start: 4, end: 24, kind: 'estimated' });
+  assert.deepEqual(windows.get('u30'), { start: 109, end: 9, kind: 'estimated' });
+});
+
+test('cards outside of the anchors follow the same line', () => {
+  const { windows } = scheduleSeason(cards, [anchor(20, 20), anchor(40, 30), anchor(80, 50)]);
+  assert.equal(windows.get('u0').start, 10);
+  assert.equal(windows.get('u100').start, 60);
+});
+
+test('anchors that contradict each other say nothing about other cards', () => {
+  const { windows, status, errors } = scheduleSeason(cards, [anchor(0, 44), anchor(50, 80, 'admin'), anchor(100, 48)]);
+  assert.equal(status, 'mismatch');
+  assert.deepEqual([...windows.keys()].sort(), ['u50']);
+  assert.equal(windows.get('u50').kind, 'measured');
+  assert.equal(errors.get('u50'), 34);
+  // A line that falls is not the order of the player ids either.
+  assert.equal(scheduleSeason(cards, [anchor(0, 50), anchor(50, 35), anchor(100, 20)]).status, 'mismatch');
+});
+
+test('a few wrong anchors among many are left out of the line', () => {
+  const anchors = Array.from({ length: 11 }, (_, index) => anchor(index * 10, index * 10));
+  anchors[5].minute = 80;
+  const { windows, status, errors } = scheduleSeason(cards, anchors);
+  assert.equal(status, 'reliable');
+  assert.equal(errors.get('u50'), 30);
+  assert.equal(errors.get('u40'), 0);
+  assert.equal(windows.get('u51').start, 51);
+  assert.equal(windows.get('u50').start, 50, 'a reference off the line is not shown');
+
+  anchors[5].source = 'admin';
+  assert.deepEqual(scheduleSeason(cards, anchors).windows.get('u50'), { start: 80, end: 100, kind: 'measured' });
+
+  anchors[2].minute = 60;
+  anchors[8].minute = 20;
+  assert.equal(scheduleSeason(cards, anchors).status, 'mismatch', 'too many are wrong');
+});
+
+test('a season may be refreshed all at once, around the end of the cycle', () => {
+  const { windows, status } = scheduleSeason(cards, [anchor(0, 1), anchor(30, 0), anchor(60, 1), anchor(100, 0)]);
+  assert.equal(status, 'reliable');
+  assert.equal(windows.get('u50').start, 1);
+});
+
+test('the error of an anchor is right when its neighbours are more than an hour apart', () => {
+  const { errors } = scheduleSeason(cards, [anchor(0, 0), anchor(50, 50), anchor(100, 100)]);
+  assert.equal(errors.get('u50'), 0);
+});
+
+test('two anchors are not enough, and a card without player id stays unknown', () => {
+  assert.equal(scheduleSeason(cards, [anchor(0, 1), anchor(100, 9)]).status, 'few');
+  const { windows } = scheduleSeason([...cards, { key: 'new' }], [anchor(0, 0), anchor(50, 25), anchor(100, 50)]);
+  assert.equal(windows.has('new'), false);
+});
+
+test('suggested anchors are spread over the player ids', () => {
+  assert.deepEqual(suggestAnchors([...cards].reverse()), ['u0', 'u50', 'u100']);
+  assert.deepEqual(suggestAnchors(cards.slice(0, 2)), ['u0', 'u1']);
+});
+
+test('reports count once per visitor and must agree', () => {
+  const reports = (...minutes) => minutes.map((minute, index) => ({ reporter: `r${index}`, minute }));
+  assert.deepEqual(windowFromReports(reports(5, 118, 2)), { start: 118, end: 18, kind: 'reported' });
+  assert.equal(windowFromReports(reports(5, 118)), null);
+  assert.equal(windowFromReports(reports(5, 40, 2)), null);
+  assert.equal(windowFromReports([1, 2, 3].map((minute) => ({ reporter: 'same', minute }))), null);
+});
+
+test('odd and even hours are those of Vietnam', () => {
+  assert.equal(cycleMinute(new Date('2026-12-25T00:00:00+07:00')), 0);
+  assert.equal(cycleMinute(new Date('2026-12-25T19:57:30+07:00')), 117);
+  assert.equal(cycleNumber(new Date('2026-12-25T19:59:59+07:00')) + 1, cycleNumber(new Date('2026-12-25T20:00:00+07:00')));
+});

@@ -7,7 +7,7 @@ const BASE = API_BASE;
 
 export async function fetchPlayers(params = {}) {
   const {
-    search, posGroups, seasons, ovr, salaryMax, priceMax,
+    ids, search, posGroups, seasons, ovr, salaryMax, priceMax,
     league, nation, club, preferredFoot, weakFoot, skillMoves,
     workRateAttack, workRateDefense, heightMin, heightMax,
     weightMin, weightMax, reputation, statFilter, statMin, statMax,
@@ -15,6 +15,7 @@ export async function fetchPlayers(params = {}) {
   } = params;
 
   const q = {};
+  if (ids) q.ids = ids.join(',');
   if (search) q.search = search;
   if (posGroups?.length) q.position = posGroups.join(',');
   if (seasons?.length) q.seasonId = seasons.join(',');
@@ -76,6 +77,9 @@ export async function fetchPlayerDetail(id) {
     .map(normalizePlayer);
   return { player: normalized, related };
 }
+
+// The visitor saw the price of this card change just now.
+export const reportPriceReset = (cardId) => axios.post(`${BASE}/price-resets/reports`, { cardId });
 
 export async function fetchMeta() {
   const res = await axios.get(`${BASE}/players/meta`);

@@ -148,6 +148,7 @@ export function normalizePlayer(raw) {
     league: e.league || raw.league || '',
     salary: e.salary ?? e.fp ?? raw.salary ?? 0,
     price: e.price ?? raw.marketPrice ?? 0,
+    priceReset: e.priceReset || null,
     pace, shooting, passing, dribbling, defending, physical,
     skillMoves: e.skillMoves ?? 1,
     weakFoot: e.weakFoot ?? 1,

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerUsageAggregate from '../models/PlayerUsageAggregate.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
@@ -5,7 +6,11 @@ import { toSeasonSprite } from '../services/seasonSprite.js';
 import { getNexonSeasons } from '../services/nexonMetadata.js';
 import { ensureCardDetail, fetchTeamsByLeague } from '../services/liveSource.js';
 import { expandCards } from '../services/cardStore.js';
+import { priceResets } from '../services/priceResetStore.js';
 import { escapeRegex, hasSearchText, toFoldedSearchRegex } from '../services/searchText.js';
+
+// As many cards as one page can hold.
+const MAX_IDS = 100;
 
 function addNumberRange(query, field, min, max) {
   if (!min && !max) return;
@@ -29,6 +34,12 @@ function getFifaAddictSeasonClassId(season) {
 
 export function buildEnrichmentSearchQuery(search, seasonId, filters = {}) {
   const query = { source: 'fifaaddict-vn' };
+
+  if (filters.ids) {
+    // The page is found with an aggregation, which does not turn text into ids by itself.
+    const ids = String(filters.ids).split(',').filter((id) => /^[a-f\d]{24}$/i.test(id)).slice(0, MAX_IDS);
+    query._id = { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) };
+  }
 
   if (hasSearchText(search)) {
     const searchRegex = toFoldedSearchRegex(search);
@@ -163,6 +174,7 @@ export async function findCardPage(Card, { query, sort, skip, limit }) {
 export const getPlayers = async (req, res) => {
   try {
     const {
+      ids,
       search,
       position,
       seasonId,
@@ -210,7 +222,7 @@ export const getPlayers = async (req, res) => {
 
     // Build enrichment query
     const enrichmentFilters = {
-      position, minOverall, maxOverall,
+      ids, position, minOverall, maxOverall,
       minPrice, maxPrice, minSalary, maxSalary,
       trait,
       league, nation, club, careerClub, preferredFoot, weakFoot, skillMoves, workRateAttack, workRateDefense,
@@ -249,7 +261,7 @@ export const getPlayers = async (req, res) => {
     ]);
 
     // Build response — simplified, no more Player/Alias joins
-    const data = (await expandCards(enrichmentRows)).map(e => ({
+    const data = (await priceResets.attach(await expandCards(enrichmentRows))).map(e => ({
       _id: String(e._id),
       enrichment: e,
       // Compatibility fields for frontend if needed
@@ -461,7 +473,7 @@ export const getPlayerDetail = async (req, res) => {
     } catch (detailError) {
       // Serve cached data if live fetch fails
     }
-    [enrichment] = await expandCards([enrichment]);
+    [enrichment] = await priceResets.attach(await expandCards([enrichment]));
 
     res.json({
       success: true,
