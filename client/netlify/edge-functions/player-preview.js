@@ -46,13 +46,15 @@ export default async function handler(request, context) {
     const player = body?.data?.player;
     if (!player?.name) return new Response(html, response);
 
-    const title = `${player.name}${player.club ? ` (${player.club})` : ''} · FCO Đá Phím`;
+    const { club, imageUrl } = body.data.enrichment || {};
+    const title = `${player.name}${club ? ` (${club})` : ''} · FCO Đá Phím`;
     const description = `Chỉ số, giá thị trường và thông tin nâng cấp của ${player.name} trong FCOnline.`;
-    const image = player.imageUrl || DEFAULT_IMAGE;
+    const image = imageUrl || DEFAULT_IMAGE;
     const pageUrl = `${SITE_ORIGIN}/players/${encodeURIComponent(id)}`;
 
     let rewritten = html;
     rewritten = rewritten.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+    rewritten = rewritten.replace(/(<link[^>]*rel="canonical"[^>]*href=")[^"]*(")/i, `$1${escapeHtml(pageUrl)}$2`);
     rewritten = setMetaTag(rewritten, 'name="description"', description);
     rewritten = setMetaTag(rewritten, 'property="og:title"', title);
     rewritten = setMetaTag(rewritten, 'property="og:description"', description);
