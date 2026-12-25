@@ -35,7 +35,7 @@ Các view nằm trong `client/src/fco/views/`:
 | `/squad-sharing/:id` | `SquadSharingView` | Xem đội hình theo tình huống tỷ số: hòa (mặc định), đang dẫn, đang thua |
 | `/squad-sharing/new`, `/:id/edit` | `SquadSharingCreateView` | Tạo/sửa; **chỉ tài khoản admin có quyền `squadSharing.*`** |
 | `/compare` | `CompareView` | So sánh tối đa 4 cầu thủ: chỉ số nhóm, chỉ số chi tiết, thông tin (`compareRows.js`). Địa chỉ `?ids=` luôn ghi các thẻ đang so sánh để chia sẻ (`compareLink.js`) |
-| `/watchlist` | `WatchlistView` | Cầu thủ đã đánh dấu theo dõi |
+| `/watchlist` | `WatchlistView` | Cầu thủ đã đánh dấu theo dõi. Lọc theo tuyến, sắp xếp (`watchlistRows.js`), báo thẻ không còn trong dữ liệu |
 
 Khách không có tài khoản: danh sách theo dõi, so sánh và đội hình nháp đều nằm trong `localStorage`.
 

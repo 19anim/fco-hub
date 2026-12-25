@@ -10,26 +10,46 @@ import { createTestQueryClient } from '../../testUtils/queryClient.js';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), create: vi.fn() } }));
 
-const card = (id, name, overall) => ({ _id: id, enrichment: { displayNameVi: name, overall, bestPosition: 'ST', seasonCode: '300' } });
-const cards = [card('top', 'Top Card', 130), card('low', 'Low Card', 60)];
+const card = (id, name, overall, bestPosition = 'ST', salary = 20) => (
+  { _id: id, enrichment: { displayNameVi: name, overall, bestPosition, salary, seasonCode: '300' } }
+);
+const cards = [
+  card('top', 'Top Card', 130, 'ST', 38),
+  card('low', 'Low Card', 60, 'ST', 5),
+  card('back', 'Đá Hậu Vệ', 100, 'LCB', 21),
+  card('keeper', 'Bắt Bóng', 110, 'GK', 30),
+];
 
 let root;
 let container;
 
-async function render(watch) {
+async function render(watch, onToggleWatch = () => {}, client = createTestQueryClient()) {
   await act(async () => root.render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={client}>
       <AssetProvider loadAssetMap={() => Promise.resolve({ map: {}, updatedAt: null })}>
-        <WatchlistView watch={watch} onToggleWatch={() => {}} onSelect={() => {}} />
+        <WatchlistView watch={watch} onToggleWatch={onToggleWatch} onSelect={() => {}} />
       </AssetProvider>
     </QueryClientProvider>,
   ));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 }
+async function click(label) {
+  const button = [...container.querySelectorAll('button')].find((item) => item.textContent.trim().startsWith(label));
+  await act(async () => button.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+}
+async function sortBy(value) {
+  const select = container.querySelector('select');
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 const names = () => [...container.querySelectorAll('.fco-row-name')].map((item) => item.textContent);
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  sessionStorage.clear();
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
   // Like the server: without ids only the best card comes back.
@@ -53,5 +73,61 @@ describe('WatchlistView', () => {
     await render([]);
     expect(container.textContent).toContain('Danh sách theo dõi trống');
     expect(axios.get).not.toHaveBeenCalled();
+  });
+
+  it('starts with the best cards and can be sorted', async () => {
+    await render(['keeper', 'low', 'top', 'back']);
+    expect(names()).toEqual(['Top Card', 'Bắt Bóng', 'Đá Hậu Vệ', 'Low Card']);
+    await sortBy('salary_asc');
+    expect(names()).toEqual(['Low Card', 'Đá Hậu Vệ', 'Bắt Bóng', 'Top Card']);
+    await sortBy('name');
+    expect(names()).toEqual(['Bắt Bóng', 'Đá Hậu Vệ', 'Low Card', 'Top Card']);
+    await sortBy('newest');
+    expect(names()).toEqual(['Đá Hậu Vệ', 'Top Card', 'Low Card', 'Bắt Bóng']);
+  });
+
+  it('keeps one line of players, also for side positions', async () => {
+    await render(['keeper', 'low', 'top', 'back']);
+    await click('Hậu vệ');
+    expect(names()).toEqual(['Đá Hậu Vệ']);
+    await click('Tiền vệ');
+    expect(names()).toEqual([]);
+    expect(container.textContent).toContain('Chưa theo dõi tiền vệ nào');
+    await click('Tất cả');
+    expect(names()).toHaveLength(4);
+  });
+
+  it('remembers the choice after opening a card and coming back', async () => {
+    await render(['keeper', 'low', 'top', 'back']);
+    await sortBy('ovr_asc');
+    await click('Tiền đạo');
+    await act(async () => root.render(null));
+    await render(['keeper', 'low', 'top', 'back']);
+    expect(names()).toEqual(['Low Card', 'Top Card']);
+  });
+
+  it('says which watched cards are gone and removes only those', async () => {
+    const toggled = [];
+    await render(['top', 'gone-1', 'gone-2'], (id) => toggled.push(id));
+    expect(container.textContent).toContain('2 thẻ không còn trong dữ liệu');
+    await click('Bỏ khỏi danh sách');
+    expect(toggled).toEqual(['gone-1', 'gone-2']);
+  });
+
+  it('does not call cards gone while a longer list is loading', async () => {
+    const client = createTestQueryClient();
+    await render(['top'], undefined, client);
+    axios.get.mockReturnValue(new Promise(() => {}));
+    await render(['top', 'low'], undefined, client);
+    expect(names()).toEqual(['Top Card']);
+    expect(container.textContent).not.toContain('không còn trong dữ liệu');
+  });
+
+  it('shows an error instead of an empty page and can try again', async () => {
+    axios.get.mockRejectedValueOnce(new Error('down'));
+    await render(['low']);
+    expect(container.querySelector('[role="alert"]').textContent).toContain('Không tải được danh sách');
+    await click('Thử lại');
+    expect(names()).toEqual(['Low Card']);
   });
 });
