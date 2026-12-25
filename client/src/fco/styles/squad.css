@@ -1217,6 +1217,16 @@ span.card-bg-img.fc-bg::after {
   .fco-squad-pitch { --squad-card-scale: .46; }
 }
 
+/* ── Squad link ─────────────────────────────────────────────────────────────── */
+.fco-squad-view > .fco-up-machine-head { flex-wrap: wrap; }
+.fco-squad-head-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.fco-squad-link-notice {
+  display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+  color: var(--text-dim); font-size: 13px;
+}
+.fco-squad-link-notice svg { flex: 0 0 auto; }
+
 /* ── Squad sharing ──────────────────────────────────────────────────────────── */
 .fco-squad-formation-readonly {
   display: inline-flex; align-items: center; height: 34px; padding: 0 12px;

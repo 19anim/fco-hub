@@ -2,7 +2,7 @@ import { POSITIONS_META, resolvePositionCode } from './constants.js';
 import { normalizeUpgradeLevel } from './upgradeHelpers.js';
 import { getDefaultInstructions, getDefaultTendency } from './tacticInstructions.js';
 
-function normalizeSquadPlayerLevel(level) {
+export function normalizeSquadPlayerLevel(level) {
   const numericLevel = Math.trunc(Number(level));
   return numericLevel === 0 ? 0 : normalizeUpgradeLevel(level);
 }

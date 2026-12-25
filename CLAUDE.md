@@ -29,7 +29,8 @@ Các view nằm trong `client/src/fco/views/`:
 | `/events` | `EventsView` | Sự kiện và tin tức còn hạn, chia nhóm sắp hết hạn / đang diễn ra / chưa rõ hạn, mở hàng loạt |
 | `/videos` | `VideosView` | Video YouTube và gợi ý mua sắm; nội dung lấy từ mục Monetization trong admin |
 | `/upgrade` | `UpgradeView` | Giả lập nâng cấp thẻ +1 đến +13, tối đa 5 phôi, 5 vạch, có chế độ an toàn. Tỷ lệ ở `upgradeConfig.js` |
-| `/squad-maker` | `SquadView` | Xếp đội hình: sơ đồ, kéo thả, chỉ dẫn cầu thủ, trần lương, OVR trung bình từng tuyến, team color trực tiếp. Lưu ở trình duyệt |
+| `/squad-maker` | `SquadView` | Xếp đội hình: sơ đồ, kéo thả, chỉ dẫn cầu thủ, trần lương, OVR trung bình từng tuyến, team color trực tiếp. Lưu ở trình duyệt, có nút sao chép liên kết |
+| `/squad-maker?s=...` | `SquadLinkView` | Xem đội hình từ liên kết, bản nháp của người xem giữ nguyên tới khi bấm "Dùng đội hình này". Cả đội hình nằm trong địa chỉ, không ghi database; định dạng và số phiên bản ở `squadLink.js` |
 | `/squad-sharing` | `SquadSharingListView` | Danh sách đội hình chia sẻ (100 bản mới nhất) |
 | `/squad-sharing/:id` | `SquadSharingView` | Xem đội hình theo tình huống tỷ số: hòa (mặc định), đang dẫn, đang thua |
 | `/squad-sharing/new`, `/:id/edit` | `SquadSharingCreateView` | Tạo/sửa; **chỉ tài khoản admin có quyền `squadSharing.*`** |
