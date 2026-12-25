@@ -16,6 +16,9 @@
 .fco-resultbar { display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; flex-wrap: wrap; }
 .fco-resultcount { font-size: 13px; color: var(--text-dim); white-space: nowrap; }
 .fco-resultcount b { color: var(--text); font-family: var(--mono); }
+.fco-resultnote { color: var(--text-faint); }
+.fco-listtools { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-left: auto; }
+.fco-listtools label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); white-space: nowrap; }
 .fco-chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .fco-clearall { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px dashed var(--border); background: transparent; color: var(--text-faint); border-radius: 8px; font-size: 12.5px; cursor: pointer; }
 .fco-clearall:hover { color: #ff8095; border-color: rgba(226,86,111,.4); }

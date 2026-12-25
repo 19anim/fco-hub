@@ -42,4 +42,5 @@ Phút trong chu kỳ là số 0–119: 0–59 là giờ chẵn, 60–119 là gi�
 
 - Trang chi tiết: khung giờ, đếm ngược, nhãn nguồn, nút báo "Vừa đổi giá".
 - Trang theo dõi: giờ reset từng thẻ và sắp xếp theo thẻ sắp reset.
+- Danh sách cầu thủ: lọc "Đang reset", "Trong 15/30 phút tới", "Trong 1 giờ tới" và sắp xếp "Sắp reset giá" (khung đóng sớm nhất lên đầu, rồi tới khung mở sớm nhất). Server lọc và xếp để phân trang đúng; chỉ gồm thẻ đã biết giờ, giao diện có ghi rõ.
 - Admin `/admin/price-resets`: danh sách mùa và độ khớp, sửa thẻ mốc, ẩn mùa, xem báo cáo của khách. Quyền `priceResets.view` và `priceResets.edit`.

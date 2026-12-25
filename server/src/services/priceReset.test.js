@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cycleMinute, cycleNumber, scheduleSeason, suggestAnchors, windowFromReports } from './priceReset.js';
+import { cycleMinute, cycleNumber, resetDelay, scheduleSeason, suggestAnchors, windowFromReports } from './priceReset.js';
 
 const cards = Array.from({ length: 101 }, (_, index) => ({ key: `u${index}`, playerId: 1000 + index * 7 }));
 const anchor = (index, minute, source = 'reference') => ({ key: `u${index}`, minute, source });
@@ -116,4 +116,13 @@ test('odd and even hours are those of Vietnam', () => {
   assert.equal(cycleMinute(new Date('2026-12-25T00:00:00+07:00')), 0);
   assert.equal(cycleMinute(new Date('2026-12-25T19:57:30+07:00')), 117);
   assert.equal(cycleNumber(new Date('2026-12-25T19:59:59+07:00')) + 1, cycleNumber(new Date('2026-12-25T20:00:00+07:00')));
+});
+
+test('an open window comes before the next ones, also past the end of the cycle', () => {
+  const at = new Date('2026-12-25T20:05:00+07:00'); // minute 5
+  assert.equal(resetDelay({ start: 0, end: 20 }, at), 15 * 60 - 7200);
+  assert.equal(resetDelay({ start: 110, end: 10 }, at), 5 * 60 - 7200);
+  assert.equal(resetDelay({ start: 5, end: 25 }, at), 20 * 60 - 7200);
+  assert.equal(resetDelay({ start: 15, end: 35 }, at), 10 * 60);
+  assert.equal(resetDelay({ start: 105, end: 5 }, at), 100 * 60);
 });

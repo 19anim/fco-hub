@@ -11,7 +11,7 @@ export async function fetchPlayers(params = {}) {
     league, nation, club, preferredFoot, weakFoot, skillMoves,
     workRateAttack, workRateDefense, heightMin, heightMax,
     weightMin, weightMax, reputation, statFilter, statMin, statMax,
-    traits, sort, page, pageSize,
+    traits, resetWithin, sort, page, pageSize,
   } = params;
 
   const q = {};
@@ -43,6 +43,7 @@ export async function fetchPlayers(params = {}) {
   if (reputation) q.reputation = reputation;
   if (statFilter && statMin) q[`min${statFilter.charAt(0).toUpperCase() + statFilter.slice(1)}`] = statMin;
   if (statFilter && statMax) q[`max${statFilter.charAt(0).toUpperCase() + statFilter.slice(1)}`] = statMax;
+  if (resetWithin) q.resetWithin = resetWithin;
   q.page = page || 1;
   q.limit = pageSize || 20;
 
@@ -55,6 +56,7 @@ export async function fetchPlayers(params = {}) {
     salary_asc:  'salary_asc',
     season:      'season',
     name:        'name',
+    reset:       'reset',
   };
   q.sort = sortMap[sort] || 'overall';
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shouldClearCareerClubForLeagueChange, shouldLoadClubsForLeague } from './DatabaseView.filters.js';
+import { PLAYER_SORTS, RESET_FILTERS, pickOption, shouldClearCareerClubForLeagueChange, shouldLoadClubsForLeague } from './DatabaseView.filters.js';
 import { canRunBackendSearch, normalizeBackendSearch } from '../../utils/backendSearch.js';
 
 it('preserves career club from the initial URL league filter', () => {
@@ -26,4 +26,11 @@ it('database backend search policy blocks one-character queries', () => {
 
 it('database backend search policy caps query text to 50 characters', () => {
   expect(normalizeBackendSearch('x'.repeat(60))).toBe('x'.repeat(50));
+});
+
+it('takes a sort or reset filter from the address only when it exists', () => {
+  expect(pickOption(PLAYER_SORTS, 'reset', 'ovr_desc')).toBe('reset');
+  expect(pickOption(PLAYER_SORTS, 'price_asc', 'ovr_desc')).toBe('ovr_desc');
+  expect(pickOption(RESET_FILTERS, '0', '')).toBe('0');
+  expect(pickOption(RESET_FILTERS, '7', '')).toBe('');
 });

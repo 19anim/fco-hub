@@ -162,10 +162,21 @@ export async function findCardPage(Card, { query, sort, skip, limit }) {
     { $limit: limit },
     { $project: { _id: 1 } },
   ]);
-  const ids = page.map((item) => item._id);
+  return loadInOrder(Card, page.map((item) => item._id));
+}
+
+async function loadInOrder(Card, ids) {
   const cards = await Card.find({ _id: { $in: ids } }).lean();
   const byId = new Map(cards.map((card) => [String(card._id), card]));
   return ids.map((id) => byId.get(String(id))).filter(Boolean);
+}
+
+// A page of the cards whose price changes next. `ids` are in that order already; the database only
+// says which of them match the query. Without a query all of them do.
+export async function findSoonestPage(Card, { query, ids, skip, limit }) {
+  const matches = query && new Set((await Card.find(query, { _id: 1 }).lean()).map((card) => String(card._id)));
+  const ordered = matches ? ids.filter((id) => matches.has(id)) : ids;
+  return { cards: await loadInOrder(Card, ordered.slice(skip, skip + limit)), total: ordered.length };
 }
 
 // GET /api/players - List & search players
@@ -210,6 +221,7 @@ export const getPlayers = async (req, res) => {
       maxDefending,
       minPhysical,
       maxPhysical,
+      resetWithin,
       sort,
       page = 1,
       limit = 20,
@@ -231,6 +243,7 @@ export const getPlayers = async (req, res) => {
       minDefending, maxDefending, minPhysical, maxPhysical,
     };
     const enrichmentQuery = buildEnrichmentSearchQuery(search, seasonId, enrichmentFilters);
+    const filtered = ids !== undefined || Object.keys(enrichmentQuery).length > 1; // `source` is always there
 
     if (ids !== undefined) {
       const cardIds = parseCardIds(ids);
@@ -239,6 +252,19 @@ export const getPlayers = async (req, res) => {
       }
       // aggregate() does not cast strings to ObjectId.
       enrichmentQuery._id = { $in: cardIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    }
+
+    // Cards whose price can change now or within some minutes. Sorting by that time leaves out the
+    // cards whose time is not known.
+    let soonest = null;
+    if (resetWithin !== undefined || sort === 'reset') {
+      if (resetWithin !== undefined && !/^\d{1,3}$/.test(String(resetWithin))) {
+        return res.status(400).json({ success: false, message: 'resetWithin must be a number of minutes' });
+      }
+      soonest = await priceResets.soonest(resetWithin === undefined ? undefined : Number(resetWithin));
+      const asked = enrichmentQuery._id && new Set(enrichmentQuery._id.$in.map(String));
+      if (asked) soonest = soonest.filter((id) => asked.has(id));
+      enrichmentQuery._id = { $in: soonest.map((id) => new mongoose.Types.ObjectId(id)) };
     }
 
     // Exclude records with no stats
@@ -263,10 +289,17 @@ export const getPlayers = async (req, res) => {
       }
     })();
 
-    const [enrichmentRows, total] = await Promise.all([
-      findCardPage(PlayerEnrichment, { query: enrichmentQuery, sort: enrichmentSort, skip, limit: limitNum }),
-      PlayerEnrichment.countDocuments(enrichmentQuery),
-    ]);
+    const findRows = async () => {
+      if (sort === 'reset') {
+        const page = await findSoonestPage(PlayerEnrichment, { query: filtered && enrichmentQuery, ids: soonest, skip, limit: limitNum });
+        return [page.cards, page.total];
+      }
+      return Promise.all([
+        findCardPage(PlayerEnrichment, { query: enrichmentQuery, sort: enrichmentSort, skip, limit: limitNum }),
+        PlayerEnrichment.countDocuments(enrichmentQuery),
+      ]);
+    };
+    const [enrichmentRows, total] = await findRows();
 
     // Build response — simplified, no more Player/Alias joins
     const data = (await priceResets.attach(await expandCards(enrichmentRows))).map(e => ({
