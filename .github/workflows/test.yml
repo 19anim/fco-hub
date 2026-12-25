@@ -1,4 +1,4 @@
-# Tests of both sides for every pull request. Uses no secrets: nothing here may reach the database.
+# Tests of both sides, and lint of the client, for every pull request. Uses no secrets: nothing here may reach the database.
 name: Test
 
 on:
@@ -34,6 +34,8 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.side }}/package-lock.json
       - run: npm ci
+      - run: npm run lint
+        if: matrix.side == 'client'
       - run: npm test
       - run: npm run build
         if: matrix.side == 'client'

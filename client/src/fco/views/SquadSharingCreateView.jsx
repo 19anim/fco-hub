@@ -141,7 +141,7 @@ export default function SquadSharingCreateView({ id = null, mode: formMode = 'cr
       }
       setShareResult(saved);
       onShared?.(saved._id);
-    } catch (err) {
+    } catch {
       setShareError(isEdit ? 'Không thể lưu thay đổi. Vui lòng thử lại.' : 'Không thể chia sẻ đội hình. Vui lòng thử lại.');
     } finally {
       setIsSharing(false);

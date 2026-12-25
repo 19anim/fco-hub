@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { getSeason, getPos, getTrust, initials, statColor, cleanName } from './helpers.js';
 import { SEASONS_META } from './constants.js';
-import { getSeasonSprite, getSeasonVisual, resolveSeasonSprite } from './seasonSprites.js';
-import { normalizeUpgradeLevel } from './upgradeHelpers.js';
+import { getSeasonSprite, resolveSeasonSprite } from './seasonSprites.js';
 import * as I from './Icons.jsx';
 import { FcoPlayerCard } from './components/FcoPlayerCard.jsx';
 import { getCardThemeForPlayer } from './cardThemes.js';

@@ -91,4 +91,4 @@ Route khai báo ở `server/src/server.js`, theo mẫu `routes/` → `controller
 
 ## Vấn đề đã biết (ghi nhận 2026-12-24; sửa xong thì xoá dòng tương ứng)
 
-- `npm run lint` ở client báo 37 lỗi.
+- `npm run lint` ở client không còn lỗi, còn 19 cảnh báo (phần lớn là `set-state-in-effect`). CI chỉ chặn khi có lỗi.
