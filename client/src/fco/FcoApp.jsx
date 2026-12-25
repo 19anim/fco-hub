@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAdminAuth } from '../contexts/AdminAuthContext';
 import './fco.css';
 import { LS_KEY } from './constants.js';
+import { MAX_COMPARE, COMPARE_PATH, compareSearch, idsFromCompareUrl } from './compareLink.js';
 import { useMetaQuery } from './queries.js';
 import { AssetProvider } from './assets/AssetProvider.jsx';
 import FaviconAsset from './assets/FaviconAsset.jsx';
@@ -36,7 +37,7 @@ const VIEW_PATHS = {
   upgrade: '/upgrade',
   squad: '/squad-maker',
   'squad-sharing-list': '/squad-sharing',
-  compare: '/compare',
+  compare: COMPARE_PATH,
   watchlist: '/watchlist',
 };
 
@@ -95,7 +96,8 @@ function hasPermission(user, permission) {
 }
 
 function routeUrl(view, param = null, { keepSearch = false } = {}) {
-  const search = keepSearch ? window.location.search : '';
+  // The cards of a comparison are no player filter.
+  const search = keepSearch && window.location.pathname !== COMPARE_PATH ? window.location.search : '';
 
   if (view === 'detail' && param) {
     return `/players/${encodeURIComponent(param)}${search}`;
@@ -117,6 +119,7 @@ function routeUrl(view, param = null, { keepSearch = false } = {}) {
 }
 
 function setPath(view, param = null) {
+  if (view === 'compare' && window.location.pathname === COMPARE_PATH) return;
   const keepSearch = view === 'db';
   const next = routeUrl(view, param, { keepSearch });
   const current = `${window.location.pathname}${window.location.search}`;
@@ -149,7 +152,7 @@ export default function FcoApp() {
 
   const [route,      setRoute]      = useState(() => parsePath());
   const [watch,      setWatch]      = useState(persisted.watch || []);
-  const [compareIds, setCompareIds] = useState(persisted.compareIds || []);
+  const [compareIds, setCompareIds] = useState(() => idsFromCompareUrl() ?? persisted.compareIds ?? []);
   const [toast,      setToast]      = useState(null);
   const [navOpen,    setNavOpen]    = useState(false);
 
@@ -174,6 +177,12 @@ export default function FcoApp() {
 
   // Persist watch/compare
   useEffect(() => { savePersisted({ watch, compareIds }); }, [watch, compareIds]);
+
+  // The address of the comparison always names its cards, so it can be shared as it is.
+  useEffect(() => {
+    if (route.view !== 'compare') return;
+    window.history.replaceState(window.history.state, '', `${COMPARE_PATH}${compareSearch(compareIds)}`);
+  }, [route, compareIds]);
 
   // Toast auto-dismiss
   useEffect(() => {
@@ -223,9 +232,11 @@ export default function FcoApp() {
   }
 
   function addToCompare(id) {
-    setCompareIds(prev => prev.includes(id) ? prev : [...prev, id].slice(0, 4));
+    const isFull = !compareIds.includes(id) && compareIds.length >= MAX_COMPARE;
+    if (!isFull) setCompareIds(prev => prev.includes(id) ? prev : [...prev, id]);
     navigate('compare');
-    showToast('Đã thêm vào so sánh', 'success');
+    if (isFull) showToast(`Đã đủ ${MAX_COMPARE} cầu thủ, hãy bỏ bớt một người trước`);
+    else showToast('Đã thêm vào so sánh', 'success');
   }
 
   const { view, param } = route;
