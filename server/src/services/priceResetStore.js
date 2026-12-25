@@ -4,7 +4,7 @@ import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerGameId from '../models/PlayerGameId.js';
 import PriceResetReport from '../models/PriceResetReport.js';
 import PriceResetSeason from '../models/PriceResetSeason.js';
-import { cycleMinute, cycleNumber, scheduleSeason, windowFromReports } from './priceReset.js';
+import { CYCLE, cycleMinute, cycleNumber, resetDelay, scheduleSeason, windowFromReports } from './priceReset.js';
 
 const CACHE_MS = 5 * 60 * 1000;
 const REPORTS_PER_HOUR = 30;
@@ -16,6 +16,18 @@ export function createPriceResetStore({
   Card = PlayerEnrichment, GameId = PlayerGameId, Season = PriceResetSeason, Report = PriceResetReport, now = () => new Date(),
 } = {}) {
   const cache = new Map();
+  let allWindows = null; // the windows of every card, see readWindows
+
+  const forget = (code) => {
+    cache.delete(code);
+    allWindows = null;
+  };
+
+  const schedule = (rows, season) => scheduleSeason(
+    rows,
+    (season?.anchors ?? []).map(({ uic, minute, source }) => ({ key: uic, minute, source })),
+    { perCard: season?.perCard }
+  );
 
   // The cards of a season with their player ids and windows, as the admin page needs them.
   async function loadSeason(code) {
@@ -26,13 +38,12 @@ export function createPriceResetStore({
     const known = cards.filter((card) => card.uic);
     const ids = await GameId.find({ _id: { $in: known.map((card) => card.uic) } }).lean();
     const playerIds = new Map(ids.map((item) => [item._id, item.playerId]));
-    const anchors = season?.anchors ?? [];
     const rows = known.map((card) => ({ ...card, key: card.uic, playerId: playerIds.get(card.uic) }));
     return {
       cards: rows,
-      anchors,
+      anchors: season?.anchors ?? [],
       hidden: Boolean(season?.hidden),
-      ...scheduleSeason(rows, anchors.map(({ uic, minute, source }) => ({ key: uic, minute, source })), { perCard: season?.perCard }),
+      ...schedule(rows, season),
     };
   }
 
@@ -53,10 +64,66 @@ export function createPriceResetStore({
     return new Map([...byCard].map(([id, items]) => [id, windowFromReports(items)]));
   }
 
+  // Every card whose window is known: { id, overall, window }. Reads all seasons at once, because one
+  // by one they take several seconds.
+  async function loadWindows() {
+    const [seasons, reports] = await Promise.all([Season.find().lean(), Report.find().sort({ createdAt: 1 }).lean()]);
+    const hidden = seasons.filter((season) => season.hidden).map((season) => season._id);
+    const open = seasons.filter((season) => !season.hidden && season.anchors?.length);
+    const byReport = Map.groupBy(reports, (report) => String(report.card));
+    const fields = { uic: 1, overall: 1, seasonCode: 1 };
+    const [cards, gameIds, reportedCards] = await Promise.all([
+      Card.find({ source: VISIBLE, seasonCode: { $in: open.map((season) => season._id) } }, fields).lean(),
+      GameId.find({}, { playerId: 1 }).lean(),
+      Card.find({ source: VISIBLE, _id: { $in: [...byReport.keys()] }, seasonCode: { $nin: hidden } }, fields).lean(),
+    ]);
+    const playerIds = new Map(gameIds.map((item) => [item._id, item.playerId]));
+    const rows = cards.filter((card) => card.uic).map((card) => ({ ...card, key: card.uic, playerId: playerIds.get(card.uic) }));
+    const bySeason = Map.groupBy(rows, (card) => card.seasonCode);
+
+    const known = new Map();
+    const add = ({ _id, overall }, window) => {
+      if (window && overall > 0) known.set(String(_id), { id: String(_id), overall, window });
+    };
+    for (const card of reportedCards) add(card, windowFromReports(byReport.get(String(card._id))));
+    // The calculated window of a card replaces the reported one, as in `attach`.
+    for (const season of open) {
+      const seasonCards = bySeason.get(season._id) ?? [];
+      const { windows } = schedule(seasonCards, season);
+      for (const card of seasonCards) add(card, windows.get(card.uic));
+    }
+    return [...known.values()];
+  }
+
+  // An old list is still good enough while the new one is being read, so only the first visitor waits.
+  async function readWindows() {
+    allWindows ??= { at: -Infinity };
+    const state = allWindows;
+    if (!state.loading && now() - state.at >= CACHE_MS) {
+      state.loading = loadWindows()
+        .then((cards) => { Object.assign(state, { at: now(), cards }); })
+        .finally(() => { state.loading = null; });
+      if (state.cards) state.loading.catch((error) => console.error('[PriceReset]', error.message));
+    }
+    if (!state.cards) await state.loading;
+    return state.cards;
+  }
+
   return {
     readSeason,
     windowsFromReports,
-    forget: (code) => cache.delete(code),
+    forget,
+
+    // The ids of the cards whose price can change now or within some minutes, the soonest first.
+    // Without `within`, all cards with a known window.
+    async soonest(within = CYCLE) {
+      const at = now();
+      return (await readWindows())
+        .map((card) => ({ ...card, delay: resetDelay(card.window, at) }))
+        .filter((card) => card.delay <= within * 60)
+        .sort((a, b) => a.delay - b.delay || b.overall - a.overall || (a.id < b.id ? -1 : 1))
+        .map((card) => card.id);
+    },
 
     // Adds `priceReset` to the cards whose window is known. Players matter more than their reset
     // time, so a problem here leaves the cards as they are.
@@ -105,12 +172,12 @@ export function createPriceResetStore({
       if (minute !== null) {
         await Season.updateOne({ _id: code }, { $push: { anchors: { uic, minute, source: 'admin', updatedAt: now() } } });
       }
-      cache.delete(code);
+      forget(code);
     },
 
     async setHidden(code, hidden) {
       await Season.updateOne({ _id: code }, { $set: { hidden } }, { upsert: true });
-      cache.delete(code);
+      forget(code);
     },
   };
 }

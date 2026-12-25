@@ -40,6 +40,8 @@ export function usePlayersQuery(filters) {
     queryFn: () => fetchPlayers(filters),
     enabled: filters != null,
     placeholderData: (previous) => previous,
+    // The list by reset time changes by itself.
+    refetchInterval: filters?.resetWithin || filters?.sort === 'reset' ? 60_000 : false,
   });
 }
 

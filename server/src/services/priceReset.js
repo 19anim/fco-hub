@@ -24,6 +24,15 @@ const vietnamMinutes = (date) => Math.floor(date.getTime() / 60_000) + VIETNAM_O
 export const cycleMinute = (date) => vietnamMinutes(date) % CYCLE;
 export const cycleNumber = (date) => Math.floor(vietnamMinutes(date) / CYCLE);
 
+// How soon a price can change, in seconds: below 0 while the window is open (the one that closes
+// first is the lowest), then the time until it opens. The client sorts the watchlist the same way.
+export function resetDelay({ start, end }, date) {
+  const cycle = CYCLE * 60;
+  const second = (Math.floor(date.getTime() / 1000) + VIETNAM_OFFSET * 60) % cycle;
+  const until = (minute) => (minute * 60 - second + cycle) % cycle || cycle;
+  return until(end) < until(start) ? until(end) - cycle : until(start);
+}
+
 const toWindow = (minute, kind) => ({ start: toMinute(minute), end: toMinute(minute + WINDOW), kind });
 const between = (a, b, rank) => a.minute + ((rank - a.rank) / (b.rank - a.rank)) * (b.minute - a.minute);
 const byPlayerId = (cards) => cards.filter((card) => card.playerId).sort((a, b) => a.playerId - b.playerId);

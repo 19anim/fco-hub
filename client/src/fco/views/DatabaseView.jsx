@@ -13,7 +13,7 @@ import { PriceResetTime } from '../components/PriceReset.jsx';
 import * as I from '../Icons.jsx';
 import { SEASONS_META } from '../constants.js';
 import { getSeasonSprite, resolveSeasonSprite } from '../seasonSprites.js';
-import { shouldClearCareerClubForLeagueChange } from './DatabaseView.filters.js';
+import { PLAYER_SORTS, RESET_FILTERS, pickOption, shouldClearCareerClubForLeagueChange } from './DatabaseView.filters.js';
 import { useAssets } from '../assets/AssetProvider.jsx';
 
 const MAIN_STATS = [
@@ -89,7 +89,8 @@ function filtersFromQS() {
     ovr: [ovrMin, ovrMax],
     salaryMax,
     priceMax,
-    sort: p.get('sort') || DEFAULT_SORT,
+    resetWithin: pickOption(RESET_FILTERS, p.get('reset'), ''),
+    sort: pickOption(PLAYER_SORTS, p.get('sort'), DEFAULT_SORT),
     page,
     pageSize,
     league: p.get('league') || '',
@@ -120,6 +121,7 @@ function filtersToQS(f) {
   if (f.ovr[1] < DEFAULT_OVR[1])  p.set('ovrMax', f.ovr[1]);
   if (f.salaryMax < DEFAULT_SALARY)p.set('sal',    f.salaryMax);
   if (f.priceMax  < DEFAULT_PRICE) p.set('price',  f.priceMax);
+  if (f.resetWithin)               p.set('reset',  f.resetWithin);
   if (f.sort !== DEFAULT_SORT)     p.set('sort',   f.sort);
   if (f.page > 1)                  p.set('page',   f.page);
   if (f.pageSize !== DEFAULT_PAGESIZE) p.set('size', f.pageSize);
@@ -179,6 +181,7 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
   const [statMin,         setStatMin]         = useState(init.statMin || '');
   const [statMax,         setStatMax]         = useState(init.statMax || '');
   const [trait,           setTrait]           = useState(init.trait || '');
+  const [resetWithin, setResetWithin] = useState(init.resetWithin);
   const [sort,      setSort]      = useState(init.sort);
   const [page,      setPage]      = useState(init.page);
   const [pageSize,  setPageSize]  = useState(init.pageSize);
@@ -208,13 +211,13 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
       league, nation, club, preferredFoot, weakFoot, skillMoves,
       workRateAttack, workRateDefense, heightMin, heightMax,
       weightMin, weightMax, reputation, statFilter, statMin, statMax,
-      sort, page, pageSize,
+      resetWithin, sort, page, pageSize,
     }));
   }, [search, posGroups, seasons, ovr, salaryMax, priceMax,
       league, nation, club, preferredFoot, weakFoot, skillMoves,
       workRateAttack, workRateDefense, heightMin, heightMax,
       weightMin, weightMax, reputation, statFilter, statMin, statMax, trait,
-      sort, page, pageSize]);
+      resetWithin, sort, page, pageSize]);
 
   const queryFilters = useMemo(() => ({
     search: normalizedSearch, posGroups, seasons, ovr, salaryMax, priceMax,
@@ -222,19 +225,24 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
     workRateAttack, workRateDefense, heightMin, heightMax,
     weightMin, weightMax, reputation, statFilter, statMin, statMax,
     traits: trait ? [trait] : [],
-    sort, page, pageSize,
+    resetWithin, sort, page, pageSize,
   }), [normalizedSearch, posGroups, seasons, ovr, salaryMax, priceMax,
       league, nation, club, preferredFoot, weakFoot, skillMoves,
       workRateAttack, workRateDefense, heightMin, heightMax,
       weightMin, weightMax, reputation, statFilter, statMin, statMax, trait,
-      sort, page, pageSize]);
+      resetWithin, sort, page, pageSize]);
 
-  const { data: playersRes, isLoading: loading, refetch } = usePlayersQuery(
+  const { data: playersRes, isLoading: loading, isPlaceholderData, refetch } = usePlayersQuery(
     canLoadSearch ? queryFilters : null
   );
   const players = playersRes?.players ?? [];
   const total = playersRes?.total ?? 0;
   const totalPages = playersRes?.totalPages ?? 1;
+
+  const byReset = Boolean(resetWithin) || sort === 'reset';
+
+  // The list by reset time gets shorter by itself, so the current page may no longer exist.
+  if (byReset && playersRes && !isPlaceholderData && page > totalPages) setPage(totalPages);
 
   function load() { refetch(); }
 
@@ -262,13 +270,14 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
     setStatMin('');
     setStatMax('');
     setTrait('');
+    setResetWithin('');
     setSort(DEFAULT_SORT);
     setPage(1);
   }
 
   const hasFilters = search || posGroups.length || seasons.length ||
     ovr[0] > DEFAULT_OVR[0] || ovr[1] < DEFAULT_OVR[1] ||
-    salaryMax < DEFAULT_SALARY || priceMax < DEFAULT_PRICE;
+    salaryMax < DEFAULT_SALARY || priceMax < DEFAULT_PRICE || resetWithin;
 
   const activeChips = [
     posGroups.length > 0 && {
@@ -293,6 +302,10 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
     priceMax < DEFAULT_PRICE && {
       key: 'price', label: 'Giá ≤', value: formatCoins(priceMax),
       onRemove: () => { setPriceMax(DEFAULT_PRICE); setPage(1); },
+    },
+    resetWithin && {
+      key: 'reset', label: 'Reset giá', value: RESET_FILTERS.find(option => option.id === resetWithin).label,
+      onRemove: () => { setResetWithin(''); setPage(1); },
     },
   ].filter(Boolean);
 
@@ -416,6 +429,7 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
       <div className="fco-resultbar">
         <div className="fco-resultcount">
           Hiển thị&nbsp;<b>{total > 0 ? `${start}–${end}` : '0'}</b>&nbsp;/&nbsp;<b>{total.toLocaleString()}</b> cầu thủ
+          {byReset && <span className="fco-resultnote"> · chỉ gồm thẻ đã biết giờ reset</span>}
         </div>
         {activeChips.length > 0 && (
           <div className="fco-chips">
@@ -427,6 +441,21 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
             </button>
           </div>
         )}
+        <div className="fco-listtools">
+          <label>
+            <span>Reset giá</span>
+            <select className="fa-select" value={resetWithin} onChange={e => { setResetWithin(e.target.value); setPage(1); }}>
+              <option value="">Tất cả</option>
+              {RESET_FILTERS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Sắp xếp</span>
+            <select className="fa-select" value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}>
+              {PLAYER_SORTS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+        </div>
       </div>
 
       {/* Column headers */}

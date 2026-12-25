@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import FifaAddictTrait from '../models/FifaAddictTrait.js';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
-import { buildEnrichmentSearchQuery, findCardPage, findCardsOfPlayer, getPlayers } from './player.controller.js';
+import { priceResets } from '../services/priceResetStore.js';
+import { buildEnrichmentSearchQuery, findCardPage, findCardsOfPlayer, findSoonestPage, getPlayers } from './player.controller.js';
 
 test('careerClub filter targets club career teams only', () => {
   assert.deepEqual(
@@ -125,6 +126,54 @@ test('more than 100 ids are refused instead of cut off', async (t) => {
   t.mock.restoreAll();
   const accepted = await requestPlayers(t, { ids: ids.slice(1).join(',') });
   assert.equal(accepted.res.statusCode, 200);
+});
+
+test('resetWithin limits the list to the cards that change soon, next to the other filters', async (t) => {
+  const asked = [];
+  t.mock.method(priceResets, 'soonest', async (within) => { asked.push(within); return [cardId(3), cardId(1)]; });
+  const { matches } = await requestPlayers(t, { resetWithin: '15', minOverall: '110' });
+  assert.deepEqual(asked, [15]);
+  assert.deepEqual(matches[0]._id.$in.map(String), [cardId(3), cardId(1)]);
+  assert.deepEqual(matches[0].overall, { $gte: 110 });
+});
+
+test('resetWithin never adds cards to the asked ids', async (t) => {
+  t.mock.method(priceResets, 'soonest', async () => [cardId(3), cardId(1)]);
+  const { matches } = await requestPlayers(t, { resetWithin: '0', ids: `${cardId(1)},${cardId(2)}` });
+  assert.deepEqual(matches[0]._id.$in.map(String), [cardId(1)]);
+});
+
+test('a malformed resetWithin is refused', async (t) => {
+  for (const resetWithin of ['', 'soon', '-5', '1e9', { $gt: '' }]) {
+    const { res } = await requestPlayers(t, { resetWithin });
+    assert.equal(res.statusCode, 400);
+    t.mock.restoreAll();
+  }
+});
+
+test('sort=reset pages through the cards in the order of their reset time', async (t) => {
+  t.mock.method(priceResets, 'soonest', async () => [cardId(3), cardId(1), cardId(2)]);
+  const { res, matches } = await requestPlayers(t, { sort: 'reset', limit: '2' });
+  assert.equal(res.body.total, 3);
+  assert.equal(res.body.totalPages, 2);
+  assert.equal(matches.length, 0);
+});
+
+test('findSoonestPage keeps the order and only the cards that match', async () => {
+  const queries = [];
+  const all = ['a', 'b', 'c', 'd'].map((_id) => ({ _id }));
+  const Card = {
+    find: (query) => {
+      queries.push(query);
+      return { lean: async () => (query.nation ? all.filter(({ _id }) => _id !== 'c') : all.filter(({ _id }) => query._id.$in.includes(_id))) };
+    },
+  };
+  const ids = ['d', 'c', 'b', 'a'];
+  const filtered = await findSoonestPage(Card, { query: { nation: 'x' }, ids, skip: 1, limit: 2 });
+  assert.deepEqual(filtered, { cards: [{ _id: 'b' }, { _id: 'a' }], total: 3 });
+  const everything = await findSoonestPage(Card, { query: false, ids, skip: 0, limit: 2 });
+  assert.deepEqual(everything, { cards: [{ _id: 'd' }, { _id: 'c' }], total: 4 });
+  assert.equal(queries.length, 3);
 });
 
 test('without ids the list is not limited to certain cards', async (t) => {
