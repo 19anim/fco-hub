@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.js';
 import { usePlayersByIdsQuery } from '../queries.js';
 import { cleanName } from '../helpers.js';
+import { WATCH_GROUPS, WATCH_SORTS, buildWatchRows, readWatchView, saveWatchView } from '../watchlistRows.js';
 import { PlayerAvatar, OvrBox, PosPill, SeasonChip, EmptyState, SkeletonRow, Button } from '../ui.jsx';
 import * as I from '../Icons.jsx';
 
@@ -10,15 +12,36 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
     description: 'Danh sách cầu thủ FCOnline bạn đang theo dõi.',
     path: '/watchlist',
   });
-  const { data, isLoading: loading } = usePlayersByIdsQuery(watch);
+  const [view, setView] = useState(readWatchView);
+  const { data, isLoading: loading, isError, isFetching, isPlaceholderData, refetch } = usePlayersByIdsQuery(watch);
   // A card just removed from the list is still in the previous answer while the new one loads.
   const players = (data ?? []).filter(p => watch.includes(p.id));
+  const rows = buildWatchRows(players, watch, view);
+  const found = new Set(players.map(p => p.id));
+  const gone = data && !isPlaceholderData ? watch.filter(id => !found.has(id)) : [];
+
+  function changeView(change) {
+    const next = { ...view, ...change };
+    setView(next);
+    saveWatchView(next);
+  }
 
   if (!watch.length) {
     return (
       <EmptyState icon={I.Star} title="Danh sách theo dõi trống"
         body="Bấm biểu tượng ★ ở bất kỳ cầu thủ nào trong Database để thêm vào đây."
       />
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <div role="alert">
+        <EmptyState icon={I.Alert} title="Không tải được danh sách"
+          body="Máy chủ chưa trả lời. Các cầu thủ bạn theo dõi vẫn được giữ, hãy thử lại sau ít phút."
+          action={<Button variant="primary" size="sm" icon={I.Refresh} loading={isFetching} onClick={() => refetch()}>Thử lại</Button>}
+        />
+      </div>
     );
   }
 
@@ -34,10 +57,40 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
         </Button>
       </div>
 
+      <div className="fco-watch-tools">
+        <div className="fco-seg" role="group" aria-label="Lọc theo tuyến">
+          {WATCH_GROUPS.map(({ value, label }) => (
+            <button key={value} type="button" className={`fco-seg-btn${view.group === value ? ' on' : ''}`}
+              aria-pressed={view.group === value} onClick={() => changeView({ group: value })}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="fco-watch-sort">
+          Sắp xếp
+          <select className="fa-select" value={view.sort} onChange={e => changeView({ sort: e.target.value })}>
+            {WATCH_SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {gone.length > 0 && (
+        <div className="fco-watch-gone" role="status">
+          <span><b>{gone.length}</b> thẻ không còn trong dữ liệu nên không hiện ở đây.</span>
+          <Button variant="outline" size="sm" onClick={() => gone.forEach(id => onToggleWatch(id))}>Bỏ khỏi danh sách</Button>
+        </div>
+      )}
+
+      {players.length > 0 && rows.length === 0 && (
+        <p className="fco-sub">
+          Chưa theo dõi {WATCH_GROUPS.find(({ value }) => value === view.group).label.toLowerCase()} nào.
+        </p>
+      )}
+
       <div className="fco-rows">
         {loading
           ? Array.from({ length: Math.min(watch.length, 6) }).map((_, i) => <SkeletonRow key={i} />)
-          : players.map(p => (
+          : rows.map(p => (
               <div key={p.id} className="fco-row" role="button" tabIndex={0}
                 onClick={() => onSelect(p.id)}
                 onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id); } }}>
