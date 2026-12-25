@@ -9,6 +9,7 @@ import {
   PlayerAvatar, OvrBox, PosPill, SeasonChip, TrustBadge,
   Button, IconButton, FilterChip, EmptyState, SkeletonRow,
 } from '../ui.jsx';
+import { PriceResetTime } from '../components/PriceReset.jsx';
 import * as I from '../Icons.jsx';
 import { SEASONS_META } from '../constants.js';
 import { getSeasonSprite, resolveSeasonSprite } from '../seasonSprites.js';
@@ -435,6 +436,7 @@ export default function DatabaseView({ isAdmin, watch, onToggleWatch, onSelect }
         <div className="fco-hide-sm" style={{ width: 56 }}>OVR</div>
         {isAdmin && <div className="fco-hide-md" style={{ width: 96 }}>Trust</div>}
         <div className="fco-hide-md" style={{ width: 220 }}>Chỉ số</div>
+        <div className="fco-hide-sm fco-col-reset">Reset giá</div>
         <div className="fco-hide-sm" style={{ width: 80, textAlign: 'right' }}>Lương</div>
         <div style={{ width: 16 }} />
         <div style={{ width: 32 }} />
@@ -602,6 +604,7 @@ function PlayerRow({ player: p, isAdmin, watched, onToggleWatch, onClick }) {
             </div>
             <div className="fco-row-secondary">
               <span>{p.salary ? `Lương ${Number(p.salary).toLocaleString('en-US')}` : 'Lương —'}</span>
+              <PriceResetTime reset={p.priceReset} variant="badge" />
             </div>
           </div>
         </div>
@@ -633,6 +636,10 @@ function PlayerRow({ player: p, isAdmin, watched, onToggleWatch, onClick }) {
               </div>
             );
           })}
+        </div>
+
+        <div className="fco-hide-sm fco-col-reset">
+          <PriceResetTime reset={p.priceReset} />
         </div>
 
         <div className="fco-hide-sm fco-row-salary" style={{ width: 80 }}>
