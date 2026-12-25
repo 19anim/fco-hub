@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.js';
 import { usePlayersByIdsQuery } from '../queries.js';
-import { cleanName } from '../helpers.js';
+import { cleanName, formatCoins } from '../helpers.js';
 import { WATCH_GROUPS, WATCH_SORTS, buildWatchRows, readWatchView, saveWatchView } from '../watchlistRows.js';
 import { PlayerAvatar, OvrBox, PosPill, SeasonChip, EmptyState, SkeletonRow, Button } from '../ui.jsx';
 import * as I from '../Icons.jsx';
@@ -106,7 +106,13 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
                   </div>
                 </div>
                 <OvrBox value={p.ovr} pos={p.primaryPos} size="sm" />
-                <div style={{ display: 'flex', gap: 14, marginLeft: 'auto' }}>
+                <div className="fco-watch-nums">
+                  {p.price > 0 && (
+                    <div className="fco-watch-price" style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: 10, color: 'var(--text-faint)' }}>Giá</div>
+                      <div style={{ fontFamily: 'var(--mono)', fontWeight: 700, fontSize: 13 }}>{formatCoins(p.price)}</div>
+                    </div>
+                  )}
                   {p.salary > 0 && (
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: 10, color: 'var(--text-faint)' }}>Lương</div>

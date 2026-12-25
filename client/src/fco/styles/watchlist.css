@@ -5,7 +5,9 @@
 .fco-watch-sort { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
 .fco-watch-sort .fa-select { width: auto; }
 .fco-watch-gone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); color: var(--text-dim); font-size: 13px; }
+.fco-watch-nums { display: flex; gap: 14px; margin-left: auto; }
 @media (max-width: 480px) {
   .fco-watch-tools .fco-seg { width: 100%; }
   .fco-watch-tools .fco-seg-btn { flex: 1 0 auto; justify-content: center; padding: 7px 6px; }
+  .fco-watch-nums { flex-direction: column; gap: 4px; }
 }

@@ -3,6 +3,8 @@ import { POSITIONS_META, resolvePositionCode } from './constants.js';
 export const WATCH_SORTS = [
   { value: 'ovr_desc', label: 'OVR cao → thấp' },
   { value: 'ovr_asc', label: 'OVR thấp → cao' },
+  { value: 'price_desc', label: 'Giá cao → thấp' },
+  { value: 'price_asc', label: 'Giá thấp → cao' },
   { value: 'salary_desc', label: 'Lương cao → thấp' },
   { value: 'salary_asc', label: 'Lương thấp → cao' },
   { value: 'name', label: 'Tên A → Z' },
@@ -19,9 +21,14 @@ export const WATCH_GROUPS = [
 
 const groupOf = (player) => POSITIONS_META[resolvePositionCode(player.primaryPos)]?.group;
 
+// Many cards have no known price (0). They go last in both directions.
+const byPrice = (direction) => (a, b) => (!a.price - !b.price) || direction * (a.price - b.price);
+
 const comparers = {
   ovr_desc: (a, b) => b.ovr - a.ovr,
   ovr_asc: (a, b) => a.ovr - b.ovr,
+  price_desc: byPrice(-1),
+  price_asc: byPrice(1),
   salary_desc: (a, b) => b.salary - a.salary,
   salary_asc: (a, b) => a.salary - b.salary,
   name: (a, b) => a.name.localeCompare(b.name, 'vi'),
