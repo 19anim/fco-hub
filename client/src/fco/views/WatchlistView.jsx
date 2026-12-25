@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.js';
-import { usePlayersQuery } from '../queries.js';
+import { usePlayersByIdsQuery } from '../queries.js';
 import { cleanName } from '../helpers.js';
 import { PlayerAvatar, OvrBox, PosPill, SeasonChip, EmptyState, SkeletonRow, Button } from '../ui.jsx';
 import * as I from '../Icons.jsx';
@@ -11,9 +10,9 @@ export default function WatchlistView({ watch, onToggleWatch, onSelect }) {
     description: 'Danh sách cầu thủ FCOnline bạn đang theo dõi.',
     path: '/watchlist',
   });
-  const queryFilters = useMemo(() => watch.length ? { ids: watch, pageSize: 100 } : null, [watch]);
-  const { data: playersRes, isLoading: loading } = usePlayersQuery(queryFilters);
-  const players = (playersRes?.players ?? []).filter(p => watch.includes(p.id));
+  const { data, isLoading: loading } = usePlayersByIdsQuery(watch);
+  // A card just removed from the list is still in the previous answer while the new one loads.
+  const players = (data ?? []).filter(p => watch.includes(p.id));
 
   if (!watch.length) {
     return (

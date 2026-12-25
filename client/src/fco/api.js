@@ -7,7 +7,7 @@ const BASE = API_BASE;
 
 export async function fetchPlayers(params = {}) {
   const {
-    search, posGroups, seasons, ovr, salaryMax, priceMax,
+    ids, search, posGroups, seasons, ovr, salaryMax, priceMax,
     league, nation, club, preferredFoot, weakFoot, skillMoves,
     workRateAttack, workRateDefense, heightMin, heightMax,
     weightMin, weightMax, reputation, statFilter, statMin, statMax,
@@ -15,6 +15,7 @@ export async function fetchPlayers(params = {}) {
   } = params;
 
   const q = {};
+  if (ids) q.ids = ids.join(',');
   if (search) q.search = search;
   if (posGroups?.length) q.position = posGroups.join(',');
   if (seasons?.length) q.seasonId = seasons.join(',');
@@ -65,6 +66,18 @@ export async function fetchPlayers(params = {}) {
     page: data.page || 1,
     totalPages: data.totalPages || 1,
   };
+}
+
+// The server takes at most 100 ids per request.
+const IDS_PER_REQUEST = 100;
+
+export async function fetchPlayersByIds(ids) {
+  const requests = [];
+  for (let start = 0; start < ids.length; start += IDS_PER_REQUEST) {
+    requests.push(fetchPlayers({ ids: ids.slice(start, start + IDS_PER_REQUEST), pageSize: IDS_PER_REQUEST }));
+  }
+  const pages = await Promise.all(requests);
+  return pages.flatMap((page) => page.players).sort((a, b) => b.ovr - a.ovr);
 }
 
 export async function fetchPlayerDetail(id) {

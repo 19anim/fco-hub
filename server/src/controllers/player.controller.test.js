@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEnrichmentSearchQuery, findCardPage, findCardsOfPlayer } from './player.controller.js';
+import mongoose from 'mongoose';
+import FifaAddictTrait from '../models/FifaAddictTrait.js';
+import PlayerEnrichment from '../models/PlayerEnrichment.js';
+import { buildEnrichmentSearchQuery, findCardPage, findCardsOfPlayer, getPlayers } from './player.controller.js';
 
 test('careerClub filter targets club career teams only', () => {
   assert.deepEqual(
@@ -81,4 +84,50 @@ test('without a UIC, name and birth date decide', async () => {
   assert.deepEqual(await findCardsOfPlayer(Card, { displayNameVi: 'R. Keane', birthDateText: '10.8.1971' }), [roy, unknown]);
   assert.deepEqual(await findCardsOfPlayer(Card, { displayNameVi: 'R. Keane' }), [roy, robbie, unknown]);
   assert.equal(String(Card.queries[0].displayNameVi), '/^R\\. Keane$/i');
+});
+
+const cardId = (number) => number.toString(16).padStart(24, '0');
+
+async function requestPlayers(t, query) {
+  const matches = [];
+  t.mock.method(PlayerEnrichment, 'aggregate', async (stages) => { matches.push(stages[0].$match); return []; });
+  t.mock.method(PlayerEnrichment, 'find', () => ({ lean: async () => [] }));
+  t.mock.method(PlayerEnrichment, 'countDocuments', async () => 0);
+  t.mock.method(FifaAddictTrait, 'find', () => ({ lean: async () => [] }));
+  const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; } };
+  await getPlayers({ query }, res);
+  return { res, matches };
+}
+
+test('ids limits the list to those cards, as ObjectIds because aggregate does not cast', async (t) => {
+  const { res, matches } = await requestPlayers(t, { ids: `${cardId(1)}, ${cardId(2)},${cardId(1)}` });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(matches[0]._id.$in.map(String), [cardId(1), cardId(2)]);
+  assert.ok(matches[0]._id.$in.every((id) => id instanceof mongoose.Types.ObjectId));
+});
+
+test('malformed ids are skipped and never widen the list to every card', async (t) => {
+  for (const ids of ['abc', '', '123456789012', { $ne: '' }]) {
+    const { res, matches } = await requestPlayers(t, { ids });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(matches[0]._id, { $in: [] });
+    t.mock.restoreAll();
+  }
+  const { matches } = await requestPlayers(t, { ids: ['abc', cardId(7)] });
+  assert.deepEqual(matches[0]._id.$in.map(String), [cardId(7)]);
+});
+
+test('more than 100 ids are refused instead of cut off', async (t) => {
+  const ids = Array.from({ length: 101 }, (_, index) => cardId(index + 1));
+  const refused = await requestPlayers(t, { ids: ids.join(',') });
+  assert.equal(refused.res.statusCode, 400);
+  assert.equal(refused.matches.length, 0);
+  t.mock.restoreAll();
+  const accepted = await requestPlayers(t, { ids: ids.slice(1).join(',') });
+  assert.equal(accepted.res.statusCode, 200);
+});
+
+test('without ids the list is not limited to certain cards', async (t) => {
+  const { matches } = await requestPlayers(t, {});
+  assert.equal('_id' in matches[0], false);
 });

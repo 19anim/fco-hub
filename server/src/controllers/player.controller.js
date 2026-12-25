@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerUsageAggregate from '../models/PlayerUsageAggregate.js';
 import FifaAddictSeason from '../models/FifaAddictSeason.js';
@@ -25,6 +26,14 @@ function isWeakSeasonLabel(value) {
 
 function getFifaAddictSeasonClassId(season) {
   return String(season?.className || '').match(/(?:^|\s)y(\d+)(?:\s|$)/)?.[1] || '';
+}
+
+const MAX_CARDS_PER_REQUEST = 100;
+
+// `?ids=a,b,c`. Malformed ids are skipped: a watchlist lives in the visitor's browser and may hold anything.
+function parseCardIds(value) {
+  const ids = String(value).split(',').map((id) => id.trim().toLowerCase()).filter((id) => /^[0-9a-f]{24}$/.test(id));
+  return [...new Set(ids)];
 }
 
 export function buildEnrichmentSearchQuery(search, seasonId, filters = {}) {
@@ -163,6 +172,7 @@ export async function findCardPage(Card, { query, sort, skip, limit }) {
 export const getPlayers = async (req, res) => {
   try {
     const {
+      ids,
       search,
       position,
       seasonId,
@@ -205,7 +215,7 @@ export const getPlayers = async (req, res) => {
     } = req.query;
 
     const pageNum  = Math.max(1, Number(page));
-    const limitNum = Math.max(1, Math.min(100, Number(limit)));
+    const limitNum = Math.max(1, Math.min(MAX_CARDS_PER_REQUEST, Number(limit)));
     const skip     = (pageNum - 1) * limitNum;
 
     // Build enrichment query
@@ -220,6 +230,15 @@ export const getPlayers = async (req, res) => {
       minDefending, maxDefending, minPhysical, maxPhysical,
     };
     const enrichmentQuery = buildEnrichmentSearchQuery(search, seasonId, enrichmentFilters);
+
+    if (ids !== undefined) {
+      const cardIds = parseCardIds(ids);
+      if (cardIds.length > MAX_CARDS_PER_REQUEST) {
+        return res.status(400).json({ success: false, message: `At most ${MAX_CARDS_PER_REQUEST} ids per request` });
+      }
+      // aggregate() does not cast strings to ObjectId.
+      enrichmentQuery._id = { $in: cardIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    }
 
     // Exclude records with no stats
     if (!enrichmentQuery.overall) {
