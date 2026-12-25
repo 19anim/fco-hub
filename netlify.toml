@@ -10,6 +10,12 @@
   force = true
 
 [[redirects]]
+  from = "/sitemap-players.xml"
+  to = "https://fco-hub.onrender.com/api/sitemap/players.xml"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
