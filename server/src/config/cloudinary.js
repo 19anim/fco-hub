@@ -34,3 +34,15 @@ export function configureCloudinary(sdk, env = process.env) {
   sdk.config(config);
   return sdk;
 }
+
+// Says what is wrong with the image store, or '' when it can be used. The error object of the SDK can hold the
+// secret and its message the key, so only the status code leaves this function.
+export async function findCloudinaryProblem(sdk) {
+  try {
+    await sdk.api.ping();
+    return '';
+  } catch (error) {
+    const status = error?.error?.http_code ?? error?.http_code;
+    return `Cloudinary cannot be used (${status ? `HTTP ${status}` : 'no answer'}): new images cannot be uploaded`;
+  }
+}

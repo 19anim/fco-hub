@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { configureCloudinary, getCloudinaryConfig } from './cloudinary.js';
+import { configureCloudinary, findCloudinaryProblem, getCloudinaryConfig } from './cloudinary.js';
 
 const fixtureUrl = 'cloudinary://fixture-key:fixture-secret@fixture-cloud';
 
@@ -57,4 +57,16 @@ test('configuration errors do not serialize secret fixture values', () => {
     assert.equal(error.message, 'Cloudinary configuration is missing');
     assert.equal(String(error).includes('fixture-secret'), false);
   }
+});
+
+test('a Cloudinary problem is reported by status code, without the message or the keys', async () => {
+  const sdk = (ping) => ({ api: { ping } });
+  assert.equal(await findCloudinaryProblem(sdk(async () => ({ status: 'ok' }))), '');
+
+  const rejected = { error: { http_code: 401, message: 'unknown api_key 12345' }, request_options: { auth: 'key:secret' } };
+  const problem = await findCloudinaryProblem(sdk(async () => { throw rejected; }));
+  assert.match(problem, /HTTP 401/);
+  assert.doesNotMatch(problem, /12345|secret/);
+
+  assert.match(await findCloudinaryProblem(sdk(async () => { throw new Error('ENOTFOUND'); })), /no answer/);
 });
