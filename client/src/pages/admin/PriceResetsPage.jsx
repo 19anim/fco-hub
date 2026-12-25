@@ -9,6 +9,8 @@ const seasonKey = (code) => ['adminPriceResets', 'season', code];
 
 const STATUS = {
   reliable: { label: 'Calculated', className: 'bg-emerald-500/15 text-emerald-400', help: 'The anchors agree, so every card with a player id has a time.' },
+  rough: { label: 'Calculated, rough', className: 'bg-yellow-500/15 text-yellow-400', help: 'The anchors follow the player ids with a lot of noise. Times may be about 10 minutes off.' },
+  perCard: { label: 'Card by card', className: 'bg-brand-blue/15 text-brand-blue', help: 'This season follows no order, so every time only counts for its own card.' },
   mismatch: { label: 'Anchors disagree', className: 'bg-red-500/15 text-red-400', help: 'The anchors do not follow the player ids. Visitors only see the cards that were entered here.' },
   few: { label: 'Needs 3 anchors', className: 'bg-yellow-500/15 text-yellow-400', help: 'Three cards with a known time are needed to calculate the others.' },
   none: { label: 'No data', className: 'bg-surface-3 text-ink-muted', help: 'Nothing is known about this season yet.' },

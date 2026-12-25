@@ -6,6 +6,8 @@ const VIETNAM_OFFSET_SECONDS = 7 * 60 * 60;
 export const RESET_KINDS = {
   measured: { label: 'đã đo', title: 'Khung giờ đã được đo cho đúng thẻ này' },
   estimated: { label: 'ước tính', title: 'Tính từ các thẻ khác cùng mùa, có thể lệch vài phút' },
+  rough: { label: 'ước tính thô', title: 'Tính từ các thẻ khác cùng mùa, nhưng số liệu của mùa này không đều: có thể lệch khoảng 10 phút' },
+  reference: { label: 'tham khảo', title: 'Số liệu tham khảo của riêng thẻ này, chưa được đo lại trong game' },
   reported: { label: 'người chơi báo', title: 'Dựa trên ít nhất 3 người chơi báo giá vừa đổi' },
 };
 
