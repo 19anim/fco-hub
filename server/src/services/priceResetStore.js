@@ -4,7 +4,7 @@ import PlayerEnrichment from '../models/PlayerEnrichment.js';
 import PlayerGameId from '../models/PlayerGameId.js';
 import PriceResetReport from '../models/PriceResetReport.js';
 import PriceResetSeason from '../models/PriceResetSeason.js';
-import { CYCLE, cycleMinute, cycleNumber, resetDelay, scheduleSeason, windowFromReports } from './priceReset.js';
+import { cycleMinute, cycleNumber, fitsRange, resetDelay, scheduleSeason, windowFromReports } from './priceReset.js';
 
 const CACHE_MS = 5 * 60 * 1000;
 const REPORTS_PER_HOUR = 30;
@@ -114,13 +114,15 @@ export function createPriceResetStore({
     windowsFromReports,
     forget,
 
-    // The ids of the cards whose price can change now or within some minutes, the soonest first.
-    // Without `within`, all cards with a known window.
-    async soonest(within = CYCLE) {
+    // The ids of the cards with a known window, the soonest first. `ahead` keeps the cards whose
+    // window is open that many minutes from now, `range` those whose window fits { from, to }.
+    async soonest({ ahead, range } = {}) {
       const at = now();
+      const then = new Date(at.getTime() + (ahead ?? 0) * 60_000);
       return (await readWindows())
+        .filter(({ window }) => ahead === undefined || resetDelay(window, then) < 0)
+        .filter(({ window }) => !range || fitsRange(window, range.from, range.to))
         .map((card) => ({ ...card, delay: resetDelay(card.window, at) }))
-        .filter((card) => card.delay <= within * 60)
         .sort((a, b) => a.delay - b.delay || b.overall - a.overall || (a.id < b.id ? -1 : 1))
         .map((card) => card.id);
     },

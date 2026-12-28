@@ -57,25 +57,52 @@ afterEach(async () => {
 it('asks for the cards that change soon and keeps the choice in the address', async () => {
   await render('/players?page=3');
   expect(lastRequest()).toMatchObject({ page: 3, sort: 'overall' });
-  expect(lastRequest()).not.toHaveProperty('resetWithin');
+  expect(lastRequest()).not.toHaveProperty('resetAhead');
 
   await choose('Reset giá', '15');
   await choose('Sắp xếp', 'reset');
-  expect(lastRequest()).toMatchObject({ page: 1, resetWithin: '15', sort: 'reset' });
+  expect(lastRequest()).toMatchObject({ page: 1, resetAhead: '15', sort: 'reset' });
   expect(window.location.search).toBe('?reset=15&sort=reset');
   expect(container.textContent).toContain('chỉ gồm thẻ đã biết giờ reset');
 });
 
 it('opens with the choices of the address, and clearing removes them', async () => {
   await render('/players?reset=0&sort=reset');
-  expect(lastRequest()).toMatchObject({ resetWithin: '0', sort: 'reset' });
+  expect(lastRequest()).toMatchObject({ resetAhead: '0', sort: 'reset' });
   expect(select('Reset giá').value).toBe('0');
 
   await act(async () => container.querySelector('.fco-clearall').click());
   await settle();
   expect(lastRequest()).toMatchObject({ sort: 'overall' });
-  expect(lastRequest()).not.toHaveProperty('resetWithin');
+  expect(lastRequest()).not.toHaveProperty('resetAhead');
   expect(window.location.search).toBe('');
+});
+
+it('asks for a chosen range of the two-hour cycle', async () => {
+  await render('/players?reset=93-115');
+  const pick = async (label, value) => {
+    const field = container.querySelector(`[aria-label="${label}"]`);
+    await act(async () => {
+      field.value = value;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+  };
+  expect(lastRequest()).toMatchObject({ resetFrom: 93, resetTo: 115 });
+  expect(container.querySelector('[aria-label="Từ giờ"]').value).toBe('60');
+  expect(container.querySelector('[aria-label="Từ phút"]').value).toBe('33');
+
+  await pick('Đến giờ', '0');
+  await pick('Đến phút', '10');
+  expect(lastRequest()).toMatchObject({ resetFrom: 93, resetTo: 10 });
+  expect(lastRequest()).not.toHaveProperty('resetAhead');
+  expect(window.location.search).toBe('?reset=93-10');
+  expect(container.querySelector('.fco-chips').textContent).toContain('Lẻ 33 → Chẵn 10');
+
+  await choose('Reset giá', '0');
+  expect(lastRequest()).toMatchObject({ resetAhead: '0' });
+  await choose('Reset giá', 'range');
+  expect(lastRequest()).toHaveProperty('resetFrom');
 });
 
 it('goes to the last page when the list became shorter', async () => {

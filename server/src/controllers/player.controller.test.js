@@ -128,24 +128,25 @@ test('more than 100 ids are refused instead of cut off', async (t) => {
   assert.equal(accepted.res.statusCode, 200);
 });
 
-test('resetWithin limits the list to the cards that change soon, next to the other filters', async (t) => {
+test('a reset filter limits the list to those cards, next to the other filters', async (t) => {
   const asked = [];
-  t.mock.method(priceResets, 'soonest', async (within) => { asked.push(within); return [cardId(3), cardId(1)]; });
-  const { matches } = await requestPlayers(t, { resetWithin: '15', minOverall: '110' });
-  assert.deepEqual(asked, [15]);
+  t.mock.method(priceResets, 'soonest', async (filter) => { asked.push(filter); return [cardId(3), cardId(1)]; });
+  const { matches } = await requestPlayers(t, { resetAhead: '15', minOverall: '110' });
+  assert.deepEqual(asked, [{ ahead: 15 }]);
   assert.deepEqual(matches[0]._id.$in.map(String), [cardId(3), cardId(1)]);
   assert.deepEqual(matches[0].overall, { $gte: 110 });
 });
 
-test('resetWithin never adds cards to the asked ids', async (t) => {
+test('a reset filter never adds cards to the asked ids', async (t) => {
   t.mock.method(priceResets, 'soonest', async () => [cardId(3), cardId(1)]);
-  const { matches } = await requestPlayers(t, { resetWithin: '0', ids: `${cardId(1)},${cardId(2)}` });
+  const { matches } = await requestPlayers(t, { resetFrom: '93', resetTo: '10', ids: `${cardId(1)},${cardId(2)}` });
   assert.deepEqual(matches[0]._id.$in.map(String), [cardId(1)]);
 });
 
-test('a malformed resetWithin is refused', async (t) => {
-  for (const resetWithin of ['', 'soon', '-5', '1e9', { $gt: '' }]) {
-    const { res } = await requestPlayers(t, { resetWithin });
+test('a malformed reset filter is refused', async (t) => {
+  const bad = ['', 'soon', '-5', '120', { $gt: '' }].map((resetAhead) => ({ resetAhead }));
+  for (const query of [...bad, { resetFrom: '5' }, { resetTo: '5' }, { resetFrom: '5', resetTo: '200' }]) {
+    const { res } = await requestPlayers(t, query);
     assert.equal(res.statusCode, 400);
     t.mock.restoreAll();
   }

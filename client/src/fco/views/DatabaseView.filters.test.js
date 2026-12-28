@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PLAYER_SORTS, RESET_FILTERS, pickOption, shouldClearCareerClubForLeagueChange, shouldLoadClubsForLeague } from './DatabaseView.filters.js';
+import { PLAYER_SORTS, formatResetFilter, pickOption, pickResetFilter, shouldClearCareerClubForLeagueChange, shouldLoadClubsForLeague } from './DatabaseView.filters.js';
 import { canRunBackendSearch, normalizeBackendSearch } from '../../utils/backendSearch.js';
 
 it('preserves career club from the initial URL league filter', () => {
@@ -31,6 +31,10 @@ it('database backend search policy caps query text to 50 characters', () => {
 it('takes a sort or reset filter from the address only when it exists', () => {
   expect(pickOption(PLAYER_SORTS, 'reset', 'ovr_desc')).toBe('reset');
   expect(pickOption(PLAYER_SORTS, 'price_asc', 'ovr_desc')).toBe('ovr_desc');
-  expect(pickOption(RESET_FILTERS, '0', '')).toBe('0');
-  expect(pickOption(RESET_FILTERS, '7', '')).toBe('');
+  expect(['0', '93-10', '7', '93-120', '-5', '5-', null].map(pickResetFilter)).toEqual(['0', '93-10', '', '', '', '', '']);
+});
+
+it('names the chosen reset time the way players do', () => {
+  expect(formatResetFilter('15')).toBe('15 phút nữa');
+  expect(formatResetFilter('93-10')).toBe('Lẻ 33 → Chẵn 10');
 });
