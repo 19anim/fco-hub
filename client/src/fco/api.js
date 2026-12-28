@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { normalizePlayer } from './helpers.js';
+import { parseResetRange } from './priceReset.js';
 import { registerSeasonSprites } from './seasonSprites.js';
 import { API_BASE } from '../config/api.js';
 
@@ -11,7 +12,7 @@ export async function fetchPlayers(params = {}) {
     league, nation, club, preferredFoot, weakFoot, skillMoves,
     workRateAttack, workRateDefense, heightMin, heightMax,
     weightMin, weightMax, reputation, statFilter, statMin, statMax,
-    traits, resetWithin, sort, page, pageSize,
+    traits, resetFilter, sort, page, pageSize,
   } = params;
 
   const q = {};
@@ -43,7 +44,9 @@ export async function fetchPlayers(params = {}) {
   if (reputation) q.reputation = reputation;
   if (statFilter && statMin) q[`min${statFilter.charAt(0).toUpperCase() + statFilter.slice(1)}`] = statMin;
   if (statFilter && statMax) q[`max${statFilter.charAt(0).toUpperCase() + statFilter.slice(1)}`] = statMax;
-  if (resetWithin) q.resetWithin = resetWithin;
+  const resetRange = parseResetRange(resetFilter);
+  if (resetRange) [q.resetFrom, q.resetTo] = resetRange;
+  else if (resetFilter) q.resetAhead = resetFilter;
   q.page = page || 1;
   q.limit = pageSize || 20;
 

@@ -14,9 +14,20 @@ export const RESET_KINDS = {
 const hourName = (minute) => (minute < 60 ? 'Chẵn' : 'Lẻ');
 const clock = (minute) => String(minute % 60).padStart(2, '0');
 
+// The minute of the cycle right now, 0-119.
+export const cycleMinute = (now = Date.now()) => Math.floor((Math.floor(now / 1000) + VIETNAM_OFFSET_SECONDS) / 60) % 120;
+
+export const formatMinute = (minute) => `${hourName(minute)} ${clock(minute)}`;
+
 export function formatResetWindow({ start, end }) {
   const sameHour = hourName(start) === hourName(end) && start < end;
   return `${hourName(start)} ${clock(start)} – ${sameHour ? '' : `${hourName(end)} `}${clock(end)}`;
+}
+
+// A chosen range is kept as text, "93-10" for odd 33 to even 10. Returns [from, to], or null.
+export function parseResetRange(value) {
+  const range = /^(\d{1,3})-(\d{1,3})$/.exec(value ?? '')?.slice(1).map(Number);
+  return range?.every((minute) => minute < 120) ? range : null;
 }
 
 // Whether the price may change right now, and the seconds until the window ends or begins.

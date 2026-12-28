@@ -171,6 +171,19 @@ async function loadInOrder(Card, ids) {
   return ids.map((id) => byId.get(String(id))).filter(Boolean);
 }
 
+// `?resetAhead=15` or `?resetFrom=93&resetTo=10` (minutes of the two-hour cycle, 60-119 is an odd
+// hour). Returns null when neither is asked for, and undefined when a value makes no sense.
+function parseResetFilter({ resetAhead, resetFrom, resetTo }) {
+  const given = [resetAhead, resetFrom, resetTo].filter((value) => value !== undefined);
+  if (!given.length) return null;
+  if (given.some((value) => !/^\d{1,3}$/.test(String(value)) || Number(value) > 119)) return undefined;
+  if ((resetFrom === undefined) !== (resetTo === undefined)) return undefined;
+  return {
+    ...(resetAhead !== undefined && { ahead: Number(resetAhead) }),
+    ...(resetFrom !== undefined && { range: { from: Number(resetFrom), to: Number(resetTo) } }),
+  };
+}
+
 // A page of the cards whose price changes next. `ids` are in that order already; the database only
 // says which of them match the query. Without a query all of them do.
 export async function findSoonestPage(Card, { query, ids, skip, limit }) {
@@ -221,7 +234,6 @@ export const getPlayers = async (req, res) => {
       maxDefending,
       minPhysical,
       maxPhysical,
-      resetWithin,
       sort,
       page = 1,
       limit = 20,
@@ -254,14 +266,14 @@ export const getPlayers = async (req, res) => {
       enrichmentQuery._id = { $in: cardIds.map((id) => new mongoose.Types.ObjectId(id)) };
     }
 
-    // Cards whose price can change now or within some minutes. Sorting by that time leaves out the
-    // cards whose time is not known.
+    // Filtering or sorting by the reset time leaves out the cards whose time is not known.
+    const resetFilter = parseResetFilter(req.query);
+    if (resetFilter === undefined) {
+      return res.status(400).json({ success: false, message: 'resetAhead, or resetFrom and resetTo, must be 0 to 119' });
+    }
     let soonest = null;
-    if (resetWithin !== undefined || sort === 'reset') {
-      if (resetWithin !== undefined && !/^\d{1,3}$/.test(String(resetWithin))) {
-        return res.status(400).json({ success: false, message: 'resetWithin must be a number of minutes' });
-      }
-      soonest = await priceResets.soonest(resetWithin === undefined ? undefined : Number(resetWithin));
+    if (resetFilter || sort === 'reset') {
+      soonest = await priceResets.soonest(resetFilter ?? {});
       const asked = enrichmentQuery._id && new Set(enrichmentQuery._id.$in.map(String));
       if (asked) soonest = soonest.filter((id) => asked.has(id));
       enrichmentQuery._id = { $in: soonest.map((id) => new mongoose.Types.ObjectId(id)) };

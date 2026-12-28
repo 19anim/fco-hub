@@ -96,8 +96,10 @@ function setupAll({ at = '2026-12-25T20:15:00+07:00', season = {}, reports = [] 
 test('the soonest cards come first and those without a time are left out', async () => {
   const { store, clock } = setupAll();
   assert.deepEqual(await store.soonest(), ['c0', 'c1', 'c2', 'c3']);
-  assert.deepEqual(await store.soonest(0), ['c0']);
-  assert.deepEqual(await store.soonest(15), ['c0', 'c1', 'c2']);
+  assert.deepEqual(await store.soonest({ ahead: 0 }), ['c0']);
+  assert.deepEqual(await store.soonest({ ahead: 15 }), ['c1', 'c2']); // 20:30: c0 has closed
+  assert.deepEqual(await store.soonest({ ahead: 90 }), []);
+  assert.deepEqual(await store.soonest({ range: { from: 20, to: 50 } }), ['c1', 'c2']);
   clock.now = new Date('2026-12-25T20:41:00+07:00'); // c1 just closed, c2 closes before c3
   assert.deepEqual(await store.soonest(), ['c2', 'c3', 'c0', 'c1']);
 });

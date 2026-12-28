@@ -35,13 +35,15 @@ export function useMetaQuery() {
 }
 
 export function usePlayersQuery(filters) {
+  const byReset = Boolean(filters?.resetFilter) || filters?.sort === 'reset';
   return useQuery({
     queryKey: playersKey(filters ?? {}),
     queryFn: () => fetchPlayers(filters),
     enabled: filters != null,
     placeholderData: (previous) => previous,
-    // The list by reset time changes by itself.
-    refetchInterval: filters?.resetWithin || filters?.sort === 'reset' ? 60_000 : false,
+    // The list by reset time changes by itself, also while the visitor is in the game.
+    refetchInterval: byReset ? 30_000 : false,
+    refetchOnWindowFocus: byReset ? 'always' : false,
   });
 }
 

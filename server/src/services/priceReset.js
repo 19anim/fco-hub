@@ -33,6 +33,16 @@ export function resetDelay({ start, end }, date) {
   return until(end) < until(start) ? until(end) - cycle : until(start);
 }
 
+const forward = (from, to) => (to - from + CYCLE) % CYCLE;
+
+// Whether a window lies completely between two minutes of the cycle. A window is 20 minutes long, so
+// a shorter range asks the other way round: whether the window is open during the whole range.
+export function fitsRange({ start, end }, from, to) {
+  const range = forward(from, to);
+  const length = forward(start, end);
+  return range >= length ? forward(from, start) + length <= range : forward(start, from) + range <= length;
+}
+
 const toWindow = (minute, kind) => ({ start: toMinute(minute), end: toMinute(minute + WINDOW), kind });
 const between = (a, b, rank) => a.minute + ((rank - a.rank) / (b.rank - a.rank)) * (b.minute - a.minute);
 const byPlayerId = (cards) => cards.filter((card) => card.playerId).sort((a, b) => a.playerId - b.playerId);

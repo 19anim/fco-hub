@@ -1,3 +1,5 @@
+import { formatMinute, parseResetRange } from '../priceReset.js';
+
 export function shouldClearCareerClubForLeagueChange(previousLeague, nextLeague) {
   return previousLeague !== undefined && previousLeague !== nextLeague;
 }
@@ -17,13 +19,23 @@ export const PLAYER_SORTS = [
   { id: 'name', label: 'Tên A–Z' },
 ];
 
-// The minutes until the window of a card opens. An open window belongs to every choice.
+// The cards whose window is open now, or this many minutes from now.
 export const RESET_FILTERS = [
   { id: '0', label: 'Đang reset' },
-  { id: '15', label: 'Trong 15 phút tới' },
-  { id: '30', label: 'Trong 30 phút tới' },
-  { id: '60', label: 'Trong 1 giờ tới' },
+  { id: '15', label: '15 phút nữa' },
+  { id: '30', label: '30 phút nữa' },
+  { id: '60', label: '1 giờ nữa' },
 ];
+
+// One of the choices above, or a range like "93-10" (see parseResetRange).
+export function pickResetFilter(value) {
+  return parseResetRange(value) ? value : pickOption(RESET_FILTERS, value, '');
+}
+
+export function formatResetFilter(value) {
+  const range = parseResetRange(value);
+  return range ? range.map(formatMinute).join(' → ') : RESET_FILTERS.find((option) => option.id === value)?.label;
+}
 
 // A value from the address, or the fallback when it is not one of the choices.
 export function pickOption(options, value, fallback) {

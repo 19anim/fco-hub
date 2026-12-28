@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cycleMinute, cycleNumber, resetDelay, scheduleSeason, suggestAnchors, windowFromReports } from './priceReset.js';
+import { cycleMinute, cycleNumber, fitsRange, resetDelay, scheduleSeason, suggestAnchors, windowFromReports } from './priceReset.js';
 
 const cards = Array.from({ length: 101 }, (_, index) => ({ key: `u${index}`, playerId: 1000 + index * 7 }));
 const anchor = (index, minute, source = 'reference') => ({ key: `u${index}`, minute, source });
@@ -125,4 +125,15 @@ test('an open window comes before the next ones, also past the end of the cycle'
   assert.equal(resetDelay({ start: 5, end: 25 }, at), 20 * 60 - 7200);
   assert.equal(resetDelay({ start: 15, end: 35 }, at), 10 * 60);
   assert.equal(resetDelay({ start: 105, end: 5 }, at), 100 * 60);
+});
+
+test('a window fits a range when it lies inside, or covers a range shorter than itself', () => {
+  const fits = (start, from, to) => fitsRange({ start, end: (start + 20) % 120 }, from, to);
+  // Odd 33 to odd 55
+  assert.deepEqual([92, 93, 95, 96].map((start) => fits(start, 93, 115)), [false, true, true, false]);
+  // Odd 50 to even 30, past the end of the cycle
+  assert.deepEqual([109, 110, 0, 10, 11, 60].map((start) => fits(start, 110, 30)), [false, true, true, true, false, false]);
+  // Even 10 to even 15
+  assert.deepEqual([114, 115, 10, 11].map((start) => fits(start, 10, 15)), [false, true, true, false]);
+  assert.equal(fits(110, 5, 5), true);
 });
